@@ -54,6 +54,7 @@ window.__GAME_DEBUG = {
   getState: () => state,
   getScreen: () => uiScreen,
   getBgmState: () => sfx.getState(),
+  getSfxCounts: () => sfx.getSfxCounts(),
   forceGainXP: (xp) => {
     import('./core/combat.js').then((m) => m.gainXP(state, xp));
   }

@@ -364,6 +364,7 @@ export function createRendererBridge(canvas, fxEl, flashEl, sfx) {
   }
 
   function consumeEvents(events) {
+    if (!events || events.length === 0) return;
     popBudget = 6;
     for (const ev of events) {
       if (ev.type === 'fire') {
@@ -434,6 +435,7 @@ export function createRendererBridge(canvas, fxEl, flashEl, sfx) {
         burst(ev.x, 0.3, ev.z, 0x00e5ff, 4, 5, 0.65);
       }
     }
+    events.length = 0;
   }
 
   function ensureHeroModel(weaponId) {

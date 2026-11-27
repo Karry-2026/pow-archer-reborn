@@ -86,6 +86,7 @@ export function createSoundEngine() {
   let ctx = null;
   let noiseBuf = null;
   let bgmGain = null;
+  let sfxGain = null;
   let muted = false;
   let sfxVol = 0.65;
   let bgmVol = 0.21;
@@ -96,6 +97,8 @@ export function createSoundEngine() {
   let nextTime = 0;
   let timerId = null;
   let startedAt = -1;
+  const lastSfxAt = {};
+  const sfxCounts = {};
 
   function ensureCtx() {
     if (!AC_CLASS) return null;
@@ -105,15 +108,32 @@ export function createSoundEngine() {
       noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
       const ch = noiseBuf.getChannelData(0);
       for (let i = 0; i < len; i++) ch[i] = Math.random() * 2 - 1;
+
       bgmGain = ctx.createGain();
       bgmGain.gain.value = muted || paused ? 0.0001 : bgmVol;
       bgmGain.connect(ctx.destination);
+
+      sfxGain = ctx.createGain();
+      sfxGain.gain.value = muted ? 0 : 1;
+      if (typeof ctx.createDynamicsCompressor === 'function') {
+        const limiter = ctx.createDynamicsCompressor();
+        limiter.threshold.value = -14;
+        limiter.knee.value = 12;
+        limiter.ratio.value = 8;
+        limiter.attack.value = 0.003;
+        limiter.release.value = 0.12;
+        sfxGain.connect(limiter);
+        limiter.connect(ctx.destination);
+      } else {
+        sfxGain.connect(ctx.destination);
+      }
     }
     if (ctx.state === 'suspended') ctx.resume().catch(() => {});
     return ctx;
   }
 
   function applyGain(sec = 0.16) {
+    if (sfxGain && ctx) sfxGain.gain.setValueAtTime(muted ? 0 : 1, ctx.currentTime);
     if (!bgmGain || !ctx) return;
     const t = ctx.currentTime;
     const target = muted || paused || !playing ? 0.0001 : Math.max(0.0001, bgmVol);
@@ -123,11 +143,11 @@ export function createSoundEngine() {
   }
 
   // ── SFX ──
-  function tone(freq, f2, dur, type = 'triangle', vol = 0.14) {
+  function tone(freq, f2, dur, type = 'triangle', vol = 0.14, startOffset = 0) {
     if (muted) return;
     const c = ensureCtx();
-    if (!c) return;
-    const t = c.currentTime;
+    if (!c || !sfxGain) return;
+    const t = c.currentTime + startOffset;
     const osc = c.createOscillator();
     const g = c.createGain();
     osc.type = type;
@@ -137,16 +157,16 @@ export function createSoundEngine() {
     g.gain.linearRampToValueAtTime(vol * sfxVol, t + 0.012);
     g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
     osc.connect(g);
-    g.connect(c.destination);
+    g.connect(sfxGain);
     osc.start(t);
     osc.stop(t + dur + 0.02);
   }
 
-  function noise(dur, fStart, fEnd, vol = 0.16) {
+  function noise(dur, fStart, fEnd, vol = 0.16, startOffset = 0) {
     if (muted) return;
     const c = ensureCtx();
-    if (!c || !noiseBuf) return;
-    const t = c.currentTime;
+    if (!c || !noiseBuf || !sfxGain) return;
+    const t = c.currentTime + startOffset;
     const src = c.createBufferSource();
     src.buffer = noiseBuf;
     const flt = c.createBiquadFilter();
@@ -158,25 +178,52 @@ export function createSoundEngine() {
     g.gain.exponentialRampToValueAtTime(0.001, t + dur);
     src.connect(flt);
     flt.connect(g);
-    g.connect(c.destination);
+    g.connect(sfxGain);
     src.start(t);
     src.stop(t + dur + 0.02);
   }
 
+  const SFX_COOLDOWNS = {
+    shoot: 55,
+    laser: 65,
+    blade: 60,
+    bomb: 75,
+    hit: 45,
+    crit: 65,
+    kill: 55,
+    dash: 120,
+    hurt: 120,
+    level: 350,
+    chest: 200,
+    boss: 400,
+    ult: 250
+  };
+
+  function withThrottle(key, fn) {
+    return () => {
+      const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      const cd = SFX_COOLDOWNS[key] || 50;
+      if (lastSfxAt[key] && now - lastSfxAt[key] < cd) return;
+      lastSfxAt[key] = now;
+      sfxCounts[key] = (sfxCounts[key] || 0) + 1;
+      fn();
+    };
+  }
+
   const SFX = {
-    shoot: () => tone(520, 210, 0.08, 'triangle', 0.11),
-    laser: () => tone(780, 1180, 0.11, 'sawtooth', 0.10),
-    blade: () => noise(0.11, 1600, 480, 0.14),
-    bomb: () => noise(0.22, 240, 55, 0.24),
-    hit: () => tone(240, 140, 0.055, 'square', 0.07),
-    crit: () => { tone(880, 1320, 0.11, 'triangle', 0.16); tone(1320, 1760, 0.12, 'sine', 0.11); },
-    kill: () => { noise(0.09, 900, 260, 0.13); tone(320, 120, 0.09, 'sawtooth', 0.09); },
-    dash: () => { noise(0.14, 2200, 520, 0.17); tone(460, 920, 0.12, 'sine', 0.10); },
-    hurt: () => { tone(160, 62, 0.18, 'sawtooth', 0.20); noise(0.14, 420, 120, 0.18); },
-    level: () => { [523, 659, 784, 1046].forEach((f, idx) => setTimeout(() => tone(f, f * 1.02, 0.15, 'triangle', 0.15), idx * 55)); },
-    chest: () => { [587, 740, 880, 1175].forEach((f, idx) => setTimeout(() => tone(f, f, 0.16, 'sine', 0.15), idx * 50)); },
-    boss: () => { tone(110, 55, 0.42, 'sawtooth', 0.22); noise(0.32, 320, 70, 0.22); },
-    ult: () => { tone(260, 980, 0.28, 'sawtooth', 0.18); noise(0.24, 1800, 320, 0.18); }
+    shoot: withThrottle('shoot', () => tone(520, 210, 0.08, 'triangle', 0.11)),
+    laser: withThrottle('laser', () => tone(780, 1180, 0.11, 'sawtooth', 0.10)),
+    blade: withThrottle('blade', () => noise(0.11, 1600, 480, 0.14)),
+    bomb: withThrottle('bomb', () => noise(0.22, 240, 55, 0.24)),
+    hit: withThrottle('hit', () => tone(240, 140, 0.055, 'square', 0.07)),
+    crit: withThrottle('crit', () => { tone(880, 1320, 0.11, 'triangle', 0.16); tone(1320, 1760, 0.12, 'sine', 0.11); }),
+    kill: withThrottle('kill', () => { noise(0.09, 900, 260, 0.13); tone(320, 120, 0.09, 'sawtooth', 0.09); }),
+    dash: withThrottle('dash', () => { noise(0.14, 2200, 520, 0.17); tone(460, 920, 0.12, 'sine', 0.10); }),
+    hurt: withThrottle('hurt', () => { tone(160, 62, 0.18, 'sawtooth', 0.20); noise(0.14, 420, 120, 0.18); }),
+    level: withThrottle('level', () => { [523, 659, 784, 1046].forEach((f, idx) => tone(f, f * 1.02, 0.15, 'triangle', 0.13, idx * 0.055)); }),
+    chest: withThrottle('chest', () => { [587, 740, 880, 1175].forEach((f, idx) => tone(f, f, 0.16, 'sine', 0.13, idx * 0.05)); }),
+    boss: withThrottle('boss', () => { tone(110, 55, 0.42, 'sawtooth', 0.22); noise(0.32, 320, 70, 0.22); }),
+    ult: withThrottle('ult', () => { tone(260, 980, 0.28, 'sawtooth', 0.18); noise(0.24, 1800, 320, 0.18); })
   };
 
   // ── v1 原版 BGM 乐器与调度器 ──
@@ -464,6 +511,7 @@ export function createSoundEngine() {
       applyGain(0.15);
     },
     getState: () => ({ playing, paused, mode, muted, bgmVol }),
+    getSfxCounts: () => ({ ...sfxCounts }),
     sfx: SFX
   };
 }

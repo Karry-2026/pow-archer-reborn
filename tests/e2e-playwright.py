@@ -87,9 +87,14 @@ def run_e2e():
         page.screenshot(path=str(ART_DIR / "reborn_combat.png"))
         page.screenshot(path=str(SCRATCH / "reborn_combat.png"))
 
-        # 触发升级并验证三选一卡片（0 废牌、0 重复，且弹窗期间 BGM 暂停静音）
+        # 触发升级并验证三选一卡片（0 废牌、0 重复，弹窗期间 BGM 静音且升级音效仅触发 1 次）
+        lvl_sfx_before = page.evaluate("window.__GAME_DEBUG.getSfxCounts().level || 0")
         page.evaluate("window.__GAME_DEBUG.forceGainXP(30)")
-        page.wait_for_timeout(450)
+        page.wait_for_timeout(600)
+        pending_events = page.evaluate("window.__GAME_DEBUG.getState().events.length")
+        lvl_sfx_after = page.evaluate("window.__GAME_DEBUG.getSfxCounts().level || 0")
+        assert pending_events == 0, f"暂停/升级弹窗期间未清空 events 队列: {pending_events}"
+        assert lvl_sfx_after - lvl_sfx_before == 1, f"升级音效触发次数异常（禁止 60fps 炸响）: {lvl_sfx_before} -> {lvl_sfx_after}"
         bgm_modal = page.evaluate("window.__GAME_DEBUG.getBgmState()")
         assert bgm_modal["paused"] is True, f"升级弹窗期间 BGM 应暂停静音: {bgm_modal}"
         card_count = page.locator("#cards .card").count()
