@@ -1,43 +1,92 @@
-# 爆裂弓箭手 v2（POW! ARCHER Reborn）
+# 💥 爆裂弓箭手 v2 · POW ARCHER REBORN
 
-[![CI](https://github.com/Karry-2026/pow-archer-reborn/actions/workflows/ci.yml/badge.svg)](https://github.com/Karry-2026/pow-archer-reborn/actions/workflows/ci.yml)
+**路线 A 彻底重构版**：回归《弓箭手大作战》式的「**职业锁定单主武器 + 可视化弹幕/机制词条树 + 主动冲刺微操 + 固定阶梯 BOSS 血量**」爽快割草体验。  
+零构建工具、零外部贴图与音频资源依赖，纯原生 ES Modules + Three.js r150 + WebAudio 实时音频合成，支持开箱即玩与无头自动化数值验证。
 
-**路线 A 彻底重构版**：从 v1 单文件多武器拼盘回归《弓箭手大作战（Arrow.io）》本心——**4 职业锁定单主武器 + 22 种弹幕与机制改造词条树 + 主动 Dash 冲刺微操 + 固定阶梯 BOSS**。采用无打包器原生 ES Modules 分层架构，所有数值与战斗逻辑脱离 Three.js，可在 Node.js 中直接跑通平衡审计与行为回归测试。
-
-- **在线试玩**：https://karry-2026.github.io/pow-archer-reborn/
-- **v1 原型对照（重构前）**：[Karry-2026/pow-archer](https://github.com/Karry-2026/pow-archer)
+- **在线试玩（GitHub Pages）**：[https://karry-2026.github.io/pow-archer-reborn/](https://karry-2026.github.io/pow-archer-reborn/)
+- **v1 单文件对比基线**：[Karry-2026/pow-archer](https://github.com/Karry-2026/pow-archer)
 
 ---
 
-## 为什么做这次重构（v1 vs v2 对照）
+## 核心特性（v2.0.0）
 
-| 维度 | v1 (`pow-archer` 单文件) | v2 (`pow-archer-reborn` 路线 A) |
+### 1. 四大职业锁定主武器 × 18 项弹幕机制词条树
+放弃 v1 繁杂的 4 槽副武器稀释设计，每个职业专注单一机制鲜明的主武器，并通过「18 项职业过滤词条 + 4 个职业基石」改造真实弹道与战斗表现：
+- **猎魔弓手（`bow`）**：高速弹道 × 前向并射 / 侧翼扇射 / 背向警戒 / 弹射 / 穿透 / 连射。
+- **棱镜激光（`laser`）**：贯穿光束 × 折射分叉 / 充能超载 / 聚能暴击。
+- **猩红剑圣（`blade`）**：环绕飞刃 + 突进旋斩 × 刀阵扩展 / 吸血狂乱 / 血月基石。
+- **战术爆破（`bomb`）**：抛物炸弹 + 即时范围爆破 × 二次分裂 / 重力奇点 / 地毯轰炸。
+
+### 2. 「单一真相源」无头架构（UI 预览 = 战斗逻辑）
+战斗引擎（[`src/core/combat.js`](src/core/combat.js)）与数值面板严格从 [`computeAttackSpec()`](src/core/stats.js) 和 [`computeHeroStats()`](src/core/stats.js) 读取派生属性，杜绝 v1 中的硬编码散射偏移、暴击漏传和跨系统口径冲突。
+
+### 3. 固定阶梯 BOSS 血量 × 主动微操
+- Wave 5 吞噬巨口（`3,600 HP`）与 Wave 10 双手魔王（`11,500 HP`）采用固定血量，发育良好的构筑能打出真正的爆发秒杀爽感。
+- 主动 `Space` 冲刺提供短暂无敌帧与瞬时位移，搭配 `Q` 职业终极技与暂停保底宝箱三选一，兼顾割草爽感与走位上限。
+
+---
+
+## 操作指南
+
+| 操作 | 桌面端 | 移动端 |
 | :--- | :--- | :--- |
-| **核心玩法** | 4 把武器开 4 槽拼盘，后期全部沦为同质自动炮塔 | **1 职业锁定 1 把主武器**，通过词条叠加实现弹幕与机制肉眼质变 |
-| **真相来源** | 配置表与 `fireWeapon()` 各自硬编码，导致弓少射 2 箭、激光偷翻 3 倍 | **`stats.js` 唯一 `AttackSpec`**，配置、战斗、面板与模拟 100% 同源 |
-| **打击感与暴击** | 远程未透传 `isCrit`、平时零飘字、炸弹延迟 1 帧引爆 | 独立暴击判定与 `isCrit` 透传，命中即爆，全武器白/黄字伤害飘字 |
-| **升级与宝箱** | 经验纯线性前慢后炸；宝箱不暂停且随机塞废被动 | 分段二次经验曲线；宝箱暂停 3 选 1（保底 Rare/Epic），按职业过滤 0 废牌 |
-| **BOSS 与微操** | 100% 实时 DPS 等比血量抹平构筑差距；无闪避技能 | **固定阶梯 BOSS 血量（3,600 / 11,500）** + `Shift`/右键 **Dash 冲刺** + 可选左键瞄准 |
-| **工程架构** | 6,431 行单 HTML，逻辑与 WebGL 强耦合 | 原生 ESM 分层（`config / core / audio / render`），Node CI 自动审计 |
+| 移动走位 | `W A S D` / 方向键 | 左侧虚拟摇杆 |
+| 锁定 / 自动瞄准 | 鼠标瞄准（自动射击） | 自动索敌 + 摇杆方向 |
+| 战术冲刺（无敌帧） | `Space` | 右下角「冲刺」按钮 |
+| 职业大招 | `Q` | 右下角「大招」按钮 |
+| 词条图鉴 / 背包 | `Tab` | 右侧功能按钮 |
 
 ---
 
-## 文档与目录
+## 项目结构
 
-- [需求文档 docs/PRD.md](docs/PRD.md)
-- [数值账本 docs/BALANCE.md](docs/BALANCE.md)
-- [系统架构 docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
-- [重构日志 docs/DEVLOG.md](docs/DEVLOG.md)
+```text
+pow-archer-reborn/
+├── index.html                  # 主页面、美漫风格 HUD 与三选一/图鉴界面
+├── docs/
+│   ├── PRD.md                  # 路线 A 产品需求文档（v1 根因审计与 v2 目标）
+│   ├── BALANCE.md              # 数值曲线、经验公式与四职业三段 DPS 对账单
+│   ├── ARCHITECTURE.md         # 模块边界与“单一真相源”架构约束
+│   └── DEVLOG.md               # v1 -> v2 重构工程复盘日志
+├── src/
+│   ├── config/                 # 静态配置（weapons.js / affixes.js / waves.js）
+│   ├── core/                   # 脱离 DOM 的核心引擎（stats / cards / combat / sim）
+│   ├── audio/sound.js          # WebAudio 实时 SFX 与三态 BGM 合成器
+│   ├── render/                 # Three.js r150 美漫 3D 模型库与场景渲染器
+│   └── main.js                 # 客户端主循环、输入系统与 UI 绑定
+└── tests/
+    ├── audit-balance.mjs       # 四职业裸装/中期/毕业 DPS 极差与 BOSS TTK 审计
+    ├── cards.test.mjs          # 22,000 次升级 + 5,000 次宝箱发牌校验
+    ├── combat.test.mjs         # 无头战斗机制断言与 30 秒确定性模拟测试
+    └── e2e-playwright.py       # 桌面端 + 移动端（844x390）真实渲染与布局 E2E
+```
 
-## 本地运行与验证
+---
+
+## 本地运行与自动化验证
+
+### 本地试玩
+由于采用原生 ES Modules，通过任意静态文件服务器启动即可：
 
 ```bash
-# 1. 运行数值审计、卡池测试与战斗回归（需 Node 20+）
+python -m http.server 8080
+# 打开浏览器访问 http://localhost:8080
+```
+
+### 运行全量测试与 E2E（Node 20+ & Python 3 + Playwright）
+
+```bash
 node tests/audit-balance.mjs
 node tests/cards.test.mjs
 node tests/combat.test.mjs
-
-# 2. 本地试玩（ES Modules 需通过 HTTP 访问）
-python -m http.server 8899
-# 打开 http://127.0.0.1:8899/index.html
+python tests/e2e-playwright.py
 ```
+
+---
+
+## 文档导航
+
+- [产品需求文档（PRD）](docs/PRD.md)
+- [数值平衡台账（BALANCE）](docs/BALANCE.md)
+- [系统架构设计（ARCHITECTURE）](docs/ARCHITECTURE.md)
+- [工程复盘日志（DEVLOG）](docs/DEVLOG.md)
