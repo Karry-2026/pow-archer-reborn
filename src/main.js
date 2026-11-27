@@ -1,19 +1,20 @@
 /**
  * 浏览器端总控模块：连接输入/HUD/DOM 与无头 combat.js + Three.js 渲染桥
  */
-import { WEAPONS, WEAPON_KEYS } from './config/weapons.js';
-import { AFFIXES, AFFIX_KEYS, RARITY_META } from './config/affixes.js';
-import { DENSITY_RATES, ENEMY_TYPES, BOSS_DEFS } from './config/waves.js';
+import { WEAPONS, WEAPON_KEYS } from './config/weapons.js?v=203';
+import { AFFIXES, AFFIX_KEYS, RARITY_META } from './config/affixes.js?v=203';
+import { DENSITY_RATES, ENEMY_TYPES, BOSS_DEFS } from './config/waves.js?v=203';
 import {
   createGameState,
   stepGame,
   chooseOption,
   getHeroSummary,
   triggerDash,
-  triggerUlt
-} from './core/combat.js';
-import { createSoundEngine } from './audio/sound.js';
-import { createRendererBridge } from './render/scene.js';
+  triggerUlt,
+  gainXP
+} from './core/combat.js?v=203';
+import { createSoundEngine } from './audio/sound.js?v=203';
+import { createRendererBridge } from './render/scene.js?v=203';
 
 const $ = (id) => document.getElementById(id);
 
@@ -55,9 +56,7 @@ window.__GAME_DEBUG = {
   getScreen: () => uiScreen,
   getBgmState: () => sfx.getState(),
   getSfxCounts: () => sfx.getSfxCounts(),
-  forceGainXP: (xp) => {
-    import('./core/combat.js').then((m) => m.gainXP(state, xp));
-  }
+  forceGainXP: (xp) => gainXP(state, xp)
 };
 
 // ── 输入状态 ──

@@ -109,12 +109,7 @@ export function createSoundEngine() {
       const ch = noiseBuf.getChannelData(0);
       for (let i = 0; i < len; i++) ch[i] = Math.random() * 2 - 1;
 
-      bgmGain = ctx.createGain();
-      bgmGain.gain.value = muted || paused ? 0.0001 : bgmVol;
-      bgmGain.connect(ctx.destination);
-
-      sfxGain = ctx.createGain();
-      sfxGain.gain.value = muted ? 0 : 1;
+      let outNode = ctx.destination;
       if (typeof ctx.createDynamicsCompressor === 'function') {
         const limiter = ctx.createDynamicsCompressor();
         limiter.threshold.value = -14;
@@ -122,11 +117,17 @@ export function createSoundEngine() {
         limiter.ratio.value = 8;
         limiter.attack.value = 0.003;
         limiter.release.value = 0.12;
-        sfxGain.connect(limiter);
         limiter.connect(ctx.destination);
-      } else {
-        sfxGain.connect(ctx.destination);
+        outNode = limiter;
       }
+
+      bgmGain = ctx.createGain();
+      bgmGain.gain.value = muted || paused ? 0.0001 : bgmVol;
+      bgmGain.connect(outNode);
+
+      sfxGain = ctx.createGain();
+      sfxGain.gain.value = muted ? 0 : 1;
+      sfxGain.connect(outNode);
     }
     if (ctx.state === 'suspended') ctx.resume().catch(() => {});
     return ctx;
@@ -137,8 +138,12 @@ export function createSoundEngine() {
     if (!bgmGain || !ctx) return;
     const t = ctx.currentTime;
     const target = muted || paused || !playing ? 0.0001 : Math.max(0.0001, bgmVol);
-    bgmGain.gain.cancelScheduledValues(t);
-    bgmGain.gain.setValueAtTime(Math.max(bgmGain.gain.value, 0.0001), t);
+    if (typeof bgmGain.gain.cancelAndHoldAtTime === 'function') {
+      bgmGain.gain.cancelAndHoldAtTime(t);
+    } else {
+      bgmGain.gain.cancelScheduledValues(t);
+      bgmGain.gain.setValueAtTime(Math.max(bgmGain.gain.value, 0.0001), t);
+    }
     bgmGain.gain.exponentialRampToValueAtTime(target, t + sec);
   }
 
@@ -220,8 +225,8 @@ export function createSoundEngine() {
     kill: withThrottle('kill', () => { noise(0.09, 900, 260, 0.13); tone(320, 120, 0.09, 'sawtooth', 0.09); }),
     dash: withThrottle('dash', () => { noise(0.14, 2200, 520, 0.17); tone(460, 920, 0.12, 'sine', 0.10); }),
     hurt: withThrottle('hurt', () => { tone(160, 62, 0.18, 'sawtooth', 0.20); noise(0.14, 420, 120, 0.18); }),
-    level: withThrottle('level', () => { [523, 659, 784, 1046].forEach((f, idx) => tone(f, f * 1.02, 0.15, 'triangle', 0.13, idx * 0.055)); }),
-    chest: withThrottle('chest', () => { [587, 740, 880, 1175].forEach((f, idx) => tone(f, f, 0.16, 'sine', 0.13, idx * 0.05)); }),
+    level: withThrottle('level', () => { [440, 554, 659, 880].forEach((f, idx) => tone(f, f * 1.01, 0.14, 'sine', 0.085, idx * 0.06)); }),
+    chest: withThrottle('chest', () => { [523, 659, 784].forEach((f, idx) => tone(f, f, 0.14, 'sine', 0.085, idx * 0.055)); }),
     boss: withThrottle('boss', () => { tone(110, 55, 0.42, 'sawtooth', 0.22); noise(0.32, 320, 70, 0.22); }),
     ult: withThrottle('ult', () => { tone(260, 980, 0.28, 'sawtooth', 0.18); noise(0.24, 1800, 320, 0.18); })
   };

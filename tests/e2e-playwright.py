@@ -30,8 +30,28 @@ def run_e2e():
             args=["--use-gl=angle", "--use-angle=swiftshader"]
         )
 
-        # 1. 桌面 1280x800 完整链路验证
+        # 1. 桌面 1280x800 完整链路验证（含真实 AudioContext 输出波形探针）
         page = browser.new_page(viewport={"width": 1280, "height": 800})
+        page.add_init_script("""
+          const OrigAC = window.AudioContext || window.webkitAudioContext;
+          if (OrigAC) {
+            window.__AUDIO_PROBE = { oscCount: 0 };
+            window.AudioContext = class extends OrigAC {
+              constructor(...a) {
+                super(...a);
+                const an = this.createAnalyser();
+                an.fftSize = 2048;
+                an.connect(super.destination);
+                this.__tap = an;
+                window.__AC = this;
+                const origOsc = this.createOscillator.bind(this);
+                this.createOscillator = () => { window.__AUDIO_PROBE.oscCount++; return origOsc(); };
+              }
+              get destination() { return this.__tap || super.destination; }
+            };
+            window.webkitAudioContext = window.AudioContext;
+          }
+        """)
         page_errs = []
         console_errs = []
         page.on("pageerror", lambda err: page_errs.append(str(err)))
@@ -87,16 +107,36 @@ def run_e2e():
         page.screenshot(path=str(ART_DIR / "reborn_combat.png"))
         page.screenshot(path=str(SCRATCH / "reborn_combat.png"))
 
-        # 触发升级并验证三选一卡片（0 废牌、0 重复，弹窗期间 BGM 静音且升级音效仅触发 1 次）
+        # 触发升级并验证三选一卡片（0 废牌、0 重复，弹窗期间 BGM 静音且升级音效仅触发 1 次、真音频波形保持静音）
         lvl_sfx_before = page.evaluate("window.__GAME_DEBUG.getSfxCounts().level || 0")
         page.evaluate("window.__GAME_DEBUG.forceGainXP(30)")
-        page.wait_for_timeout(600)
+        page.wait_for_timeout(420)
         pending_events = page.evaluate("window.__GAME_DEBUG.getState().events.length")
         lvl_sfx_after = page.evaluate("window.__GAME_DEBUG.getSfxCounts().level || 0")
         assert pending_events == 0, f"暂停/升级弹窗期间未清空 events 队列: {pending_events}"
         assert lvl_sfx_after - lvl_sfx_before == 1, f"升级音效触发次数异常（禁止 60fps 炸响）: {lvl_sfx_before} -> {lvl_sfx_after}"
         bgm_modal = page.evaluate("window.__GAME_DEBUG.getBgmState()")
         assert bgm_modal["paused"] is True, f"升级弹窗期间 BGM 应暂停静音: {bgm_modal}"
+        audio_hold = page.evaluate("""async () => {
+            const ac = window.__AC;
+            if (!ac || !ac.__tap) return { peak: 0, oscDelta: 0 };
+            const buf = new Float32Array(ac.__tap.fftSize);
+            const osc0 = window.__AUDIO_PROBE ? window.__AUDIO_PROBE.oscCount : 0;
+            let maxPeak = 0;
+            const t0 = performance.now();
+            while (performance.now() - t0 < 400) {
+                ac.__tap.getFloatTimeDomainData(buf);
+                for (let i = 0; i < buf.length; i++) {
+                    const v = Math.abs(buf[i]);
+                    if (v > maxPeak) maxPeak = v;
+                }
+                await new Promise((r) => setTimeout(r, 20));
+            }
+            const oscDelta = (window.__AUDIO_PROBE ? window.__AUDIO_PROBE.oscCount : 0) - osc0;
+            return { peak: maxPeak, oscDelta };
+        }""")
+        assert audio_hold["oscDelta"] == 0, f"升级暂停期间仍在创建振荡器: {audio_hold}"
+        assert audio_hold["peak"] < 0.05, f"升级暂停期间存在残留音频炸响/噪音: {audio_hold}"
         card_count = page.locator("#cards .card").count()
         assert card_count == 3, f"升级卡数量错误: {card_count}"
         page.screenshot(path=str(ART_DIR / "reborn_levelup.png"))
