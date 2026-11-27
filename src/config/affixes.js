@@ -18,7 +18,7 @@ export const AFFIXES = {
     maxStack: 2,
     weapons: ['bow', 'laser', 'bomb'],
     tag: '弹道',
-    desc: (lv) => `正前向弹道 +${lv}（单发伤害折算 82%/层，大幅强化正面压制）`
+    desc: (lv) => `正前方额外发射 +${lv} 弹道`
   },
   diag_shots: {
     id: 'diag_shots',
@@ -28,7 +28,7 @@ export const AFFIXES = {
     maxStack: 2,
     weapons: ['bow', 'laser', 'bomb'],
     tag: '弹道',
-    desc: (lv) => `左右对称追加 ${lv * 2} 道斜向弹道（${lv === 1 ? '±24°' : '±24° / ±44°'}）`
+    desc: (lv) => `左右对称追加 ${lv * 2} 道斜向弹道`
   },
   rear_shot: {
     id: 'rear_shot',
@@ -38,7 +38,7 @@ export const AFFIXES = {
     maxStack: 1,
     weapons: ['bow', 'bomb'],
     tag: '防绕后',
-    desc: () => '开火时向正后方同步射出 1 道 80% 伤害弹道，反制追兵'
+    desc: () => '开火时同步向正后方射出 1 道弹道'
   },
   ricochet: {
     id: 'ricochet',
@@ -48,7 +48,7 @@ export const AFFIXES = {
     maxStack: 2,
     weapons: ['bow', 'bomb'],
     tag: '反弹',
-    desc: (lv) => `弹体碰壁或命中后弹射 +${lv} 次（保留 85% 伤害）`
+    desc: (lv) => `命中或碰壁可弹射 +${lv} 次`
   },
   pierce_plus: {
     id: 'pierce_plus',
@@ -58,7 +58,7 @@ export const AFFIXES = {
     maxStack: 2,
     weapons: ['bow'],
     tag: '穿透',
-    desc: (lv) => `箭矢可穿透人数 +${lv * 2}（贯穿后保留 88% 伤害）`
+    desc: (lv) => `箭矢额外穿透 ${lv * 2} 名敌人`
   },
   split_shot: {
     id: 'split_shot',
@@ -68,7 +68,7 @@ export const AFFIXES = {
     maxStack: 2,
     weapons: ['bow', 'laser', 'bomb'],
     tag: '分裂',
-    desc: (lv) => `首次命中目标分裂出 ${lv + 1} 枚 45% 伤害能量碎片射向两侧`
+    desc: (lv) => `命中分裂出 ${lv + 1} 枚侧向碎片`
   },
   double_burst: {
     id: 'double_burst',
@@ -78,7 +78,7 @@ export const AFFIXES = {
     maxStack: 1,
     weapons: 'all',
     tag: '连击',
-    desc: () => '攻击后 90ms 追加第 2 轮 72% 伤害攻击（近战为额外回响斩）'
+    desc: () => '攻击时额外触发二段连发'
   },
 
   // ── 近战与爆破专属形态 ──
@@ -90,7 +90,7 @@ export const AFFIXES = {
     maxStack: 3,
     weapons: ['blade'],
     tag: '形态',
-    desc: (lv) => `环绕刀刃数 +${lv * 2}（总 ${2 + lv * 2} 刃），斩击伤害 +${lv * 28}%`
+    desc: (lv) => `环绕刀刃增至 ${2 + lv * 2} 刃，伤害 +${lv * 28}%`
   },
   blade_reach: {
     id: 'blade_reach',
@@ -100,7 +100,7 @@ export const AFFIXES = {
     maxStack: 3,
     weapons: ['blade'],
     tag: '控场',
-    desc: (lv) => `连刃外扩半径 +${lv * 24}%、伤害 +${lv * 10}%，附带强力击退`
+    desc: (lv) => `挥砍半径 +${lv * 24}%，附带击退`
   },
   blast_zone: {
     id: 'blast_zone',
@@ -110,7 +110,7 @@ export const AFFIXES = {
     maxStack: 3,
     weapons: ['bomb'],
     tag: '范围',
-    desc: (lv) => `炸弹爆炸半径 +${lv * 25}%、伤害 +${lv * 12}%，击退范围敌人`
+    desc: (lv) => `爆炸半径 +${lv * 25}%、伤害 +${lv * 12}%`
   },
 
   // ── 元素、暴击与续航联动 ──
@@ -122,7 +122,7 @@ export const AFFIXES = {
     maxStack: 2,
     weapons: 'all',
     tag: '控场',
-    desc: (lv) => `命中减速敌人 ${lv === 1 ? '35%' : '50%'}（持续 2.2s）并附加 10% 易伤`
+    desc: (lv) => `命中减速敌人 ${lv === 1 ? '35%' : '50%'} 并附带易伤`
   },
   crit_edge: {
     id: 'crit_edge',
@@ -132,7 +132,7 @@ export const AFFIXES = {
     maxStack: 3,
     weapons: 'all',
     tag: '暴击',
-    desc: (lv) => `暴击率 +${lv * 14}%，暴击伤害倍率提至 ${(2 + lv * 0.3).toFixed(1)}×`
+    desc: (lv) => `暴击率 +${lv * 14}%，暴击倍率提至 ${(2 + lv * 0.3).toFixed(1)}×`
   },
   crit_nova: {
     id: 'crit_nova',
@@ -142,7 +142,7 @@ export const AFFIXES = {
     maxStack: 1,
     weapons: 'all',
     tag: '暴击联动',
-    desc: () => '任意攻击暴击时在目标点引爆半径 2.4、60% 伤害震荡波'
+    desc: () => '暴击时在目标处引爆范围震荡波'
   },
   lifesteal: {
     id: 'lifesteal',
@@ -152,7 +152,7 @@ export const AFFIXES = {
     maxStack: 2,
     weapons: 'all',
     tag: '续航',
-    desc: (lv) => `击杀恢复 ${lv === 1 ? '2.0' : '3.5'} HP，暴击命中额外恢复 1 HP`
+    desc: (lv) => `击杀回复 ${lv === 1 ? '2' : '3.5'} HP，暴击额外回血`
   },
 
   // ── 高体感基础成长 ──
@@ -164,7 +164,7 @@ export const AFFIXES = {
     maxStack: 4,
     weapons: 'all',
     tag: '伤害',
-    desc: (lv) => `主武器最终伤害 +${lv * 30}%`
+    desc: (lv) => `主武器伤害 +${lv * 30}%`
   },
   rapid_fire: {
     id: 'rapid_fire',
@@ -174,7 +174,7 @@ export const AFFIXES = {
     maxStack: 4,
     weapons: 'all',
     tag: '攻速',
-    desc: (lv) => `主武器攻击频率 +${lv * 25}%`
+    desc: (lv) => `攻击频率 +${lv * 25}%`
   },
   swift_dash: {
     id: 'swift_dash',
@@ -184,7 +184,7 @@ export const AFFIXES = {
     maxStack: 3,
     weapons: 'all',
     tag: '机动',
-    desc: (lv) => `移动速度 +${lv * 12}%，Dash 冲刺冷却缩减 ${Math.round((1 - Math.pow(0.78, lv)) * 100)}%`
+    desc: (lv) => `移速 +${lv * 12}%，冲刺冷却缩减 ${Math.round((1 - Math.pow(0.78, lv)) * 100)}%`
   },
   vitality: {
     id: 'vitality',
@@ -194,7 +194,7 @@ export const AFFIXES = {
     maxStack: 3,
     weapons: 'all',
     tag: '生存',
-    desc: (lv) => `生命上限 +${lv * 35}（立即恢复 35 点生命）`
+    desc: (lv) => `生命上限 +${lv * 35}，立即回复 35 点生命`
   },
 
   // ── 终极觉醒（Keystone · 累计 ≥5 词条进池 · 解锁空格/点击大招）──
@@ -209,7 +209,7 @@ export const AFFIXES = {
     ultName: '暴雨天降',
     ultCd: 7.0,
     ultDur: 1.8,
-    desc: () => '全武器增伤 +20%，并解锁主动大招：1.8s 内战场降下 48 支高爆箭雨'
+    desc: () => '全武器增伤 +20%，解锁空格大招：倾泻漫天高爆箭雨'
   },
   ks_prism_overdrive: {
     id: 'ks_prism_overdrive',
@@ -222,7 +222,7 @@ export const AFFIXES = {
     ultName: '棱镜湮灭',
     ultCd: 6.5,
     ultDur: 0.70,
-    desc: () => '全武器增伤 +20%，并解锁主动大招：扇形 3 束粗光柱持续贯穿灼烧'
+    desc: () => '全武器增伤 +20%，解锁空格大招：三束贯穿光柱持续灼烧'
   },
   ks_blood_moon: {
     id: 'ks_blood_moon',
@@ -235,7 +235,7 @@ export const AFFIXES = {
     ultName: '血月剑阵',
     ultCd: 6.0,
     ultDur: 1.1,
-    desc: () => '全武器增伤 +20%，并解锁主动大招：聚拢 9 单位敌人爆发 4.2× 血月斩并吸血'
+    desc: () => '全武器增伤 +20%，解锁空格大招：聚拢周身敌人并爆发吸血斩击'
   },
   ks_carpet_bomb: {
     id: 'ks_carpet_bomb',
@@ -248,7 +248,7 @@ export const AFFIXES = {
     ultName: '天火地毯',
     ultCd: 7.0,
     ultDur: 1.0,
-    desc: () => '全武器增伤 +20%，并解锁主动大招：10 颗连环航弹覆盖 + 中央 4.5× 核爆'
+    desc: () => '全武器增伤 +20%，解锁空格大招：召唤连环航弹地毯轰炸'
   }
 };
 

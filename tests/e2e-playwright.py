@@ -42,6 +42,12 @@ def run_e2e():
         page.locator("#bootbtn").click()
         page.wait_for_timeout(600)
 
+        # 检查无冗余版本说明与 BGM 状态
+        title_txt = page.locator("#scr-title").inner_text()
+        assert "v2" not in title_txt.lower() and "路线" not in title_txt, f"标题页仍包含版本/开发文案: {title_txt}"
+        bgm_title = page.evaluate("window.__GAME_DEBUG.getBgmState()")
+        assert bgm_title["playing"] and not bgm_title["paused"] and bgm_title["mode"] == "menu", f"菜单 BGM 状态异常: {bgm_title}"
+
         # 切换职业预览
         page.locator(".pick[data-hero='laser']").click()
         page.wait_for_timeout(400)
@@ -52,7 +58,20 @@ def run_e2e():
 
         # 开始对战
         page.locator("#playbtn").click()
-        page.wait_for_timeout(2600)
+        page.wait_for_timeout(1400)
+        bgm_play = page.evaluate("window.__GAME_DEBUG.getBgmState()")
+        assert bgm_play["playing"] and not bgm_play["paused"] and bgm_play["mode"] == "battle", f"战斗 BGM 状态异常: {bgm_play}"
+
+        # ESC 暂停时 BGM 必须彻底静音暂停，恢复后继续播放
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(200)
+        bgm_paused = page.evaluate("window.__GAME_DEBUG.getBgmState()")
+        assert bgm_paused["paused"] is True, f"暂停时 BGM 未静音停止: {bgm_paused}"
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(200)
+        bgm_resumed = page.evaluate("window.__GAME_DEBUG.getBgmState()")
+        assert bgm_resumed["paused"] is False, f"恢复战斗后 BGM 未恢复: {bgm_resumed}"
+        page.wait_for_timeout(1200)
 
         # 移动 + Shift 冲刺验证
         x_before = page.evaluate("window.__GAME_DEBUG.getState().hero.x")
@@ -68,9 +87,11 @@ def run_e2e():
         page.screenshot(path=str(ART_DIR / "reborn_combat.png"))
         page.screenshot(path=str(SCRATCH / "reborn_combat.png"))
 
-        # 触发升级并验证三选一卡片（0 废牌、0 重复）
+        # 触发升级并验证三选一卡片（0 废牌、0 重复，且弹窗期间 BGM 暂停静音）
         page.evaluate("window.__GAME_DEBUG.forceGainXP(30)")
         page.wait_for_timeout(450)
+        bgm_modal = page.evaluate("window.__GAME_DEBUG.getBgmState()")
+        assert bgm_modal["paused"] is True, f"升级弹窗期间 BGM 应暂停静音: {bgm_modal}"
         card_count = page.locator("#cards .card").count()
         assert card_count == 3, f"升级卡数量错误: {card_count}"
         page.screenshot(path=str(ART_DIR / "reborn_levelup.png"))
@@ -82,6 +103,8 @@ def run_e2e():
         mode_after = page.evaluate("window.__GAME_DEBUG.getState().mode")
         affix_cnt = page.evaluate("window.__GAME_DEBUG.getState().hero.affixCount")
         assert mode_after == "play" and affix_cnt == 1, f"选卡后状态异常: mode={mode_after}, affixes={affix_cnt}"
+        bgm_after = page.evaluate("window.__GAME_DEBUG.getBgmState()")
+        assert bgm_after["paused"] is False, f"选卡回战斗后 BGM 未恢复: {bgm_after}"
 
         # 检查 HUD KILLS 与音量按钮边界不重叠
         overlap = page.evaluate("""() => {

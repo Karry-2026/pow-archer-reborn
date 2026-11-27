@@ -1,37 +1,128 @@
 /**
- * 零外部音频文件 WebAudio 合成器：SFX + 段落式美漫 BGM（首拍 62% 即响）
+ * 零外部音频文件 WebAudio 合成器：SFX + v1 原版三段落式 BGM（暂停彻底静音）
  */
 const AC_CLASS = typeof window !== 'undefined' ? (window.AudioContext || window.webkitAudioContext) : null;
+const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
+
+const SONG = {
+  menu: {
+    bpm: 82,
+    bars: 16,
+    kit: 'soft',
+    chords: [[57, 60, 64, 67], [53, 57, 60, 64], [48, 52, 55, 59], [55, 59, 62, 66]],
+    sec: ['intro', 'a', 'a', 'a', 'b', 'b', 'b', 'b', 'a', 'a', 'a', 'a', 'b', 'b', 'b', 'outro']
+  },
+  battle: {
+    bpm: 134,
+    bars: 52,
+    kit: 'full',
+    chords: [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]],
+    sec: [
+      'a', 'a', 'a', 'a', 'a', 'a', 'a', 'a', 'b', 'b', 'b', 'b',
+      'c', 'c', 'c', 'c', 'c2', 'c2', 'c2', 'c2', 'c', 'c', 'c', 'c',
+      'a', 'a', 'a', 'a', 'b', 'b', 'b', 'b',
+      'c', 'c', 'c', 'c', 'c2', 'c2', 'c2', 'c2', 'c', 'c', 'c', 'c',
+      'd', 'd', 'd', 'd', 'outro', 'outro', 'outro', 'outro'
+    ]
+  },
+  boss: {
+    bpm: 152,
+    bars: 32,
+    kit: 'heavy',
+    chords: [[50, 53, 57], [46, 50, 53], [41, 45, 48], [48, 52, 55]],
+    sec: [
+      'a', 'a', 'a', 'a', 'b', 'b', 'b', 'b',
+      'c', 'c', 'c', 'c', 'c2', 'c2', 'c2', 'c2', 'c', 'c', 'c', 'c',
+      'c', 'c', 'c', 'c', 'c', 'c', 'c', 'c',
+      'd', 'd', 'd', 'd'
+    ]
+  }
+};
+
+const SEC = {
+  intro: { bass: 1, arp: 8, lead: 0, pad: 1, kick: 1, snare: 0, hat: 2, crash: 1 },
+  a:     { bass: 1, arp: 8, lead: 0, pad: 1, kick: 1, snare: 0, hat: 2, crash: 0 },
+  b:     { bass: 1, arp: 8, lead: 1, pad: 1, kick: 1, snare: 1, hat: 2, crash: 0 },
+  c:     { bass: 2, arp: 16, lead: 2, pad: 1, kick: 2, snare: 2, hat: 1, crash: 1 },
+  c2:    { bass: 2, arp: 16, lead: 3, pad: 1, kick: 2, snare: 2, hat: 1, crash: 1 },
+  d:     { bass: 1, arp: 6, lead: 0, pad: 1, kick: 1, snare: 0, hat: 2, crash: 0 },
+  outro: { bass: 1, arp: 8, lead: 0, pad: 1, kick: 0, snare: 0, hat: 2, crash: 0 }
+};
+
+function mkSlots(steps) {
+  const m = {};
+  for (let i = 0; i < steps.length; i++) {
+    m[steps[i]] = { idx: i, oct: i % 2 ? 12 : 24 };
+  }
+  return m;
+}
+const ARP_SLOTS = {
+  8: mkSlots([0, 2, 4, 6, 8, 10, 12, 14]),
+  16: mkSlots([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]),
+  6: mkSlots([0, 3, 5, 8, 11, 13])
+};
+
+const LEAD_MID = [
+  [72, null, 76, 79, null, 76, 72, null],
+  [69, null, 72, 76, null, 72, 69, null],
+  [72, null, 76, 79, null, 81, 79, null],
+  [74, null, 71, 67, null, 71, 74, null]
+];
+const LEAD_TOP = [
+  [84, 83, 81, 79, 76, 79, 81, 84],
+  [81, 79, 76, 72, 76, 79, 81, 84],
+  [84, 86, 88, 91, 88, 86, 84, 81],
+  [79, 81, 83, 86, 83, 81, 79, 76]
+];
+const RIFF_BOSS = [
+  [62, 65, 69, 62, 74, 72, 69, 65],
+  [58, 62, 65, 58, 70, 69, 65, 62],
+  [53, 57, 60, 53, 65, 64, 60, 57],
+  [60, 64, 67, 72, 71, 67, 64, 60]
+];
 
 export function createSoundEngine() {
   let ctx = null;
   let noiseBuf = null;
+  let bgmGain = null;
   let muted = false;
   let sfxVol = 0.65;
-  let bgmVol = 0.42;
+  let bgmVol = 0.21;
   let mode = 'menu';
+  let playing = false;
   let paused = false;
   let step = 0;
-  let nextT = 0;
-  let bgmGain = null;
+  let nextTime = 0;
   let timerId = null;
+  let startedAt = -1;
 
   function ensureCtx() {
     if (!AC_CLASS) return null;
     if (!ctx) {
       ctx = new AC_CLASS();
-      const len = ctx.sampleRate;
+      const len = Math.floor(ctx.sampleRate * 0.5);
       noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
       const ch = noiseBuf.getChannelData(0);
       for (let i = 0; i < len; i++) ch[i] = Math.random() * 2 - 1;
       bgmGain = ctx.createGain();
-      bgmGain.gain.value = muted ? 0 : bgmVol;
+      bgmGain.gain.value = muted || paused ? 0.0001 : bgmVol;
       bgmGain.connect(ctx.destination);
     }
     if (ctx.state === 'suspended') ctx.resume().catch(() => {});
     return ctx;
   }
 
+  function applyGain(sec = 0.16) {
+    if (!bgmGain || !ctx) return;
+    const t = ctx.currentTime;
+    const target = muted || paused || !playing ? 0.0001 : Math.max(0.0001, bgmVol);
+    bgmGain.gain.cancelScheduledValues(t);
+    bgmGain.gain.setValueAtTime(Math.max(bgmGain.gain.value, 0.0001), t);
+    bgmGain.gain.exponentialRampToValueAtTime(target, t + sec);
+  }
+
+  // ── SFX ──
   function tone(freq, f2, dur, type = 'triangle', vol = 0.14) {
     if (muted) return;
     const c = ensureCtx();
@@ -88,47 +179,221 @@ export function createSoundEngine() {
     ult: () => { tone(260, 980, 0.28, 'sawtooth', 0.18); noise(0.24, 1800, 320, 0.18); }
   };
 
-  // 简易段落式背景节拍器（menu 96 BPM / battle 134 BPM / boss 152 BPM）
-  const BARS = {
-    menu: { tempo: 96, notes: [220, 0, 262, 0, 330, 0, 294, 0, 220, 0, 247, 0, 330, 392, 330, 0] },
-    battle: { tempo: 134, notes: [147, 294, 220, 294, 175, 349, 262, 349, 196, 392, 294, 392, 165, 330, 247, 330] },
-    boss: { tempo: 152, notes: [110, 220, 110, 262, 110, 220, 131, 294, 110, 220, 147, 330, 165, 294, 147, 262] }
-  };
+  // ── v1 原版 BGM 乐器与调度器 ──
+  function bassNote(t, midi, dur, v) {
+    const o = ctx.createOscillator();
+    const f = ctx.createBiquadFilter();
+    const gn = ctx.createGain();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(mtof(midi), t);
+    f.type = 'lowpass';
+    f.frequency.setValueAtTime(520, t);
+    f.frequency.exponentialRampToValueAtTime(190, t + dur * 0.9);
+    gn.gain.setValueAtTime(0, t);
+    gn.gain.linearRampToValueAtTime(v, t + 0.014);
+    gn.gain.linearRampToValueAtTime(v * 0.82, t + dur * 0.58);
+    gn.gain.exponentialRampToValueAtTime(v * 0.26, t + dur);
+    o.connect(f);
+    f.connect(gn);
+    gn.connect(bgmGain);
+    o.start(t);
+    o.stop(t + dur + 0.03);
+  }
 
-  function scheduleBgm() {
-    if (!ctx || muted || paused) return;
-    const cfg = BARS[mode] || BARS.battle;
-    const stepDur = 60 / cfg.tempo / 2;
-    while (nextT < ctx.currentTime + 0.18) {
-      const f = cfg.notes[step % cfg.notes.length];
-      if (f > 0) {
-        const osc = ctx.createOscillator();
-        const g = ctx.createGain();
-        osc.type = step % 2 === 0 ? 'triangle' : 'sine';
-        osc.frequency.setValueAtTime(f, nextT);
-        // 首拍 62% 即响，消除淡入延迟
-        g.gain.setValueAtTime(0.085, nextT);
-        g.gain.exponentialRampToValueAtTime(0.001, nextT + stepDur * 0.86);
-        osc.connect(g);
-        g.connect(bgmGain);
-        osc.start(nextT);
-        osc.stop(nextT + stepDur);
+  function arpNote(t, midi, dur, v) {
+    const o = ctx.createOscillator();
+    const gn = ctx.createGain();
+    o.type = 'square';
+    o.frequency.setValueAtTime(mtof(midi), t);
+    gn.gain.setValueAtTime(0, t);
+    gn.gain.linearRampToValueAtTime(v, t + 0.005);
+    gn.gain.exponentialRampToValueAtTime(0.0005, t + dur);
+    o.connect(gn);
+    gn.connect(bgmGain);
+    o.start(t);
+    o.stop(t + dur + 0.02);
+  }
+
+  function leadNote(t, midi, dur, v, dirty = false) {
+    const f0 = mtof(midi);
+    [0, 7].forEach((det) => {
+      const o = ctx.createOscillator();
+      const gn = ctx.createGain();
+      o.type = dirty ? 'sawtooth' : 'square';
+      o.frequency.setValueAtTime(f0 * Math.pow(2, det / 1200), t);
+      gn.gain.setValueAtTime(0, t);
+      gn.gain.linearRampToValueAtTime(v * (det ? 0.42 : 1), t + 0.01);
+      gn.gain.exponentialRampToValueAtTime(0.0005, t + dur);
+      o.connect(gn);
+      gn.connect(bgmGain);
+      o.start(t);
+      o.stop(t + dur + 0.02);
+    });
+  }
+
+  function pad(t, chord, dur, v) {
+    chord.forEach((m, idx) => {
+      const o = ctx.createOscillator();
+      const f = ctx.createBiquadFilter();
+      const gn = ctx.createGain();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(mtof(m - 12), t);
+      f.type = 'lowpass';
+      f.frequency.value = 760;
+      const pk = v * (0.92 - idx * 0.11);
+      gn.gain.setValueAtTime(pk * 0.45, t);
+      gn.gain.linearRampToValueAtTime(pk, t + 0.16);
+      gn.gain.setValueAtTime(pk, t + dur * 0.72);
+      gn.gain.exponentialRampToValueAtTime(pk * 0.12, t + dur);
+      o.connect(f);
+      f.connect(gn);
+      gn.connect(bgmGain);
+      o.start(t);
+      o.stop(t + dur + 0.06);
+    });
+  }
+
+  function kick(t, v = 0.9) {
+    const o = ctx.createOscillator();
+    const gn = ctx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(165, t);
+    o.frequency.exponentialRampToValueAtTime(46, t + 0.105);
+    gn.gain.setValueAtTime(v, t);
+    gn.gain.exponentialRampToValueAtTime(0.001, t + 0.17);
+    o.connect(gn);
+    gn.connect(bgmGain);
+    o.start(t);
+    o.stop(t + 0.2);
+  }
+
+  function snare(t, v) {
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuf;
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.value = 1900;
+    f.Q.value = 0.9;
+    const gn = ctx.createGain();
+    gn.gain.setValueAtTime(v, t);
+    gn.gain.exponentialRampToValueAtTime(0.0008, t + 0.125);
+    src.connect(f);
+    f.connect(gn);
+    gn.connect(bgmGain);
+    src.start(t);
+    src.stop(t + 0.15);
+
+    const o = ctx.createOscillator();
+    const og = ctx.createGain();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(210, t);
+    o.frequency.exponentialRampToValueAtTime(150, t + 0.08);
+    og.gain.setValueAtTime(v * 0.55, t);
+    og.gain.exponentialRampToValueAtTime(0.0008, t + 0.09);
+    o.connect(og);
+    og.connect(bgmGain);
+    o.start(t);
+    o.stop(t + 0.11);
+  }
+
+  function hat(t, v, open = false) {
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuf;
+    const f = ctx.createBiquadFilter();
+    f.type = 'highpass';
+    f.frequency.value = 7600;
+    const gn = ctx.createGain();
+    const dur = open ? 0.14 : 0.035;
+    gn.gain.setValueAtTime(v, t);
+    gn.gain.exponentialRampToValueAtTime(0.0006, t + dur);
+    src.connect(f);
+    f.connect(gn);
+    gn.connect(bgmGain);
+    src.start(t);
+    src.stop(t + dur + 0.02);
+  }
+
+  function crash(t, v) {
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuf;
+    const f = ctx.createBiquadFilter();
+    f.type = 'highpass';
+    f.frequency.value = 4200;
+    const gn = ctx.createGain();
+    gn.gain.setValueAtTime(v, t);
+    gn.gain.exponentialRampToValueAtTime(0.0006, t + 0.85);
+    src.connect(f);
+    f.connect(gn);
+    gn.connect(bgmGain);
+    src.start(t);
+    src.stop(t + 0.9);
+  }
+
+  function emitStep(song, stepIdx, t, stepDur) {
+    const bar = Math.floor(stepIdx / 16);
+    const s = stepIdx % 16;
+    const barIn = bar % 4;
+    const sec = SEC[song.sec[bar % song.bars]];
+    const ch = song.chords[barIn];
+
+    if (sec.pad && s === 0) {
+      pad(t, ch, stepDur * 16.4, sec.lead === 2 || sec.lead === 3 ? 0.072 : 0.095);
+    }
+
+    if (sec.bass === 1 && s % 4 === 0) bassNote(t, ch[0] - 12, stepDur * 4.0, 0.30);
+    else if (sec.bass === 2 && s % 2 === 0) bassNote(t, ch[0] - 12, stepDur * 1.92, 0.27);
+
+    if (sec.arp) {
+      const slot = ARP_SLOTS[sec.arp];
+      if (slot && slot[s]) {
+        const ai = slot[s].idx % ch.length;
+        arpNote(t, ch[ai] + slot[s].oct, stepDur * 1.1, 0.075);
       }
-      if (mode !== 'menu' && step % 4 === 0) {
-        const kick = ctx.createOscillator();
-        const kg = ctx.createGain();
-        kick.type = 'sine';
-        kick.frequency.setValueAtTime(125, nextT);
-        kick.frequency.exponentialRampToValueAtTime(42, nextT + 0.11);
-        kg.gain.setValueAtTime(0.14, nextT);
-        kg.gain.exponentialRampToValueAtTime(0.001, nextT + 0.12);
-        kick.connect(kg);
-        kg.connect(bgmGain);
-        kick.start(nextT);
-        kick.stop(nextT + 0.13);
+    }
+
+    if (sec.lead === 1 && s % 2 === 0) {
+      const n1 = LEAD_MID[barIn][s / 2];
+      if (n1) leadNote(t, n1, stepDur * 1.9, 0.085);
+    } else if (sec.lead === 2 || sec.lead === 3) {
+      const octU = sec.lead === 3 ? 12 : 0;
+      const lvU = sec.lead === 3 ? 0.092 : 0.105;
+      if (song.kit === 'heavy') {
+        const rb = RIFF_BOSS[barIn][s];
+        if (rb) leadNote(t, rb + octU, stepDur * 0.9, lvU * 0.9, true);
+      } else if (s % 2 === 0) {
+        const n2 = LEAD_TOP[barIn][s / 2];
+        if (n2) leadNote(t, n2 + octU, stepDur * 1.7, lvU);
       }
-      nextT += stepDur;
-      step++;
+    }
+
+    if (song.kit === 'heavy') {
+      if (sec.kick === 2 && (s % 4 === 0 || s === 6 || s === 14)) kick(t, s % 4 === 0 ? 0.95 : 0.55);
+      if (sec.kick === 1 && (s === 0 || s === 8)) kick(t, 0.85);
+      if (sec.snare === 2 && (s === 4 || s === 12)) snare(t, 0.34);
+      if (sec.snare === 1 && (s === 4 || s === 12)) snare(t, 0.30);
+      if (sec.hat === 1 && s % 2 === 0) hat(t, s % 4 === 0 ? 0.085 : 0.05);
+      if (sec.hat === 2 && s % 4 === 0) hat(t, 0.055);
+    } else {
+      if (sec.kick === 1 && (s === 0 || s === 8)) kick(t, 0.85);
+      if (sec.kick === 2 && (s === 0 || s === 4 || s === 8 || s === 12)) kick(t, 0.85);
+      if (sec.snare === 1 && (s === 4 || s === 12)) snare(t, 0.26);
+      if (sec.snare === 2 && (s === 2 || s === 6 || s === 10 || s === 14)) snare(t, 0.22);
+      if (sec.hat === 1 && s % 2 === 0) hat(t, 0.07);
+      if (sec.hat === 2 && s % 4 === 0) hat(t, 0.05);
+    }
+    if (sec.crash && s === 0 && bar % 4 === 0) crash(t, 0.16);
+  }
+
+  function schedule() {
+    if (!playing || paused || !ctx || !bgmGain) return;
+    const song = SONG[mode] || SONG.menu;
+    const stepDur = (60 / song.bpm) / 4;
+    let guard = 0;
+    while (nextTime < ctx.currentTime + 0.12 && guard < 48) {
+      guard++;
+      emitStep(song, step, nextTime, stepDur);
+      nextTime += stepDur;
+      step = (step + 1) % (song.bars * 16);
     }
   }
 
@@ -136,25 +401,69 @@ export function createSoundEngine() {
     unlock() {
       const c = ensureCtx();
       if (!c) return;
-      if (nextT < c.currentTime) nextT = c.currentTime;
-      if (!timerId) timerId = setInterval(scheduleBgm, 50);
+      if (!playing) {
+        playing = true;
+        startedAt = c.currentTime;
+        step = 0;
+        nextTime = c.currentTime + 0.06;
+        if (!paused) {
+          if (timerId) clearInterval(timerId);
+          timerId = setInterval(schedule, 25);
+          const t0 = c.currentTime;
+          const target = muted ? 0.0001 : Math.max(0.0001, bgmVol);
+          bgmGain.gain.cancelScheduledValues(t0);
+          bgmGain.gain.setValueAtTime(Math.max(target * 0.62, 0.0001), t0 + 0.012);
+          bgmGain.gain.linearRampToValueAtTime(target, t0 + 0.22);
+        }
+      }
     },
     setMode(m) {
-      mode = m;
+      if (mode === m) return;
+      mode = m in SONG ? m : 'battle';
       step = 0;
-      if (ctx) nextT = ctx.currentTime + 0.04;
+      if (!ctx || !playing || !bgmGain) return;
+      nextTime = ctx.currentTime + 0.08;
+      if (paused || muted) return;
+      const target = Math.max(0.0001, bgmVol);
+      const fresh = (ctx.currentTime - startedAt) < 0.35;
+      bgmGain.gain.cancelScheduledValues(ctx.currentTime);
+      if (fresh) {
+        bgmGain.gain.setValueAtTime(Math.max(target * 0.62, 0.0001), ctx.currentTime + 0.01);
+        bgmGain.gain.linearRampToValueAtTime(target, ctx.currentTime + 0.25);
+      } else {
+        bgmGain.gain.setValueAtTime(Math.max(bgmGain.gain.value, 0.0001), ctx.currentTime);
+        bgmGain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.09);
+        bgmGain.gain.exponentialRampToValueAtTime(target, ctx.currentTime + 0.55);
+      }
     },
-    setPaused(p) { paused = p; },
+    setPaused(p) {
+      const nextPaused = Boolean(p);
+      if (paused === nextPaused) return;
+      paused = nextPaused;
+      if (paused) {
+        if (timerId) {
+          clearInterval(timerId);
+          timerId = null;
+        }
+        applyGain(0.06);
+      } else if (playing && ctx) {
+        nextTime = ctx.currentTime + 0.06;
+        if (timerId) clearInterval(timerId);
+        timerId = setInterval(schedule, 25);
+        applyGain(0.25);
+      }
+    },
     setMuted(m) {
-      muted = m;
-      if (bgmGain && ctx) bgmGain.gain.setValueAtTime(muted ? 0 : bgmVol, ctx.currentTime);
+      muted = Boolean(m);
+      applyGain(0.14);
     },
     isMuted: () => muted,
-    setSfxVol(v) { sfxVol = v; },
+    setSfxVol(v) { sfxVol = clamp(v, 0, 1); },
     setBgmVol(v) {
-      bgmVol = v;
-      if (bgmGain && ctx && !muted) bgmGain.gain.setValueAtTime(bgmVol, ctx.currentTime);
+      bgmVol = clamp(v, 0, 1);
+      applyGain(0.15);
     },
+    getState: () => ({ playing, paused, mode, muted, bgmVol }),
     sfx: SFX
   };
 }

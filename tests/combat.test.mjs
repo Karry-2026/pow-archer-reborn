@@ -5,6 +5,10 @@ import assert from 'node:assert/strict';
 import { WEAPON_KEYS } from '../src/config/weapons.js';
 import { BOSS_DEFS } from '../src/config/waves.js';
 import {
+  ARENA_RADIUS
+} from '../src/config/waves.js';
+import {
+  HERO_BOUND_MARGIN,
   createGameState,
   refreshDerived,
   spawnEnemy,
@@ -145,6 +149,32 @@ check('4 职业 30 秒模拟运行：零 NaN、均获得击杀与升级正反馈
     const res = runHeadlessPlaytest(wid, 30, { seed: 999 });
     assert.ok(!Number.isNaN(res.hp) && res.kills >= 3 && res.lv >= 2, `模拟结果异常: ${JSON.stringify(res)}`);
     console.log(`   -> ${wid}: kills=${res.kills}, lv=${res.lv}, dmgEvents=${res.totalDmgEvents}, crits=${res.totalCrits}`);
+  }
+});
+
+// 8. 严格圆形竞技场边界断言（含 45° 斜角走路与 Dash 冲刺均不可跨出圆环）
+check('严格圆形竞技场边界：轴向与 45° 斜角移动/冲刺均严格限制在黑圈内', () => {
+  const maxHeroR = ARENA_RADIUS - HERO_BOUND_MARGIN;
+  for (const [dx, dz] of [[1, 0], [0, -1], [1, 1], [-1, 1], [-1, -1]]) {
+    const st = createGameState('bow', 1.0, () => 0.99);
+    const len = Math.hypot(dx, dz);
+    st.hero.x = (dx / len) * (maxHeroR - 0.5);
+    st.hero.z = (dz / len) * (maxHeroR - 0.5);
+    triggerDash(st, dx, dz);
+    for (let i = 0; i < 90; i++) {
+      stepGame(st, { moveX: dx, moveZ: dz }, 1 / 60);
+      const r = Math.hypot(st.hero.x, st.hero.z);
+      assert.ok(r <= maxHeroR + 1e-6, `英雄越界 (${dx},${dz}): r=${r} > max=${maxHeroR}`);
+    }
+  }
+  const stBoss = createGameState('bow', 1.0, () => 0.5);
+  stBoss.hero.x = 30;
+  stBoss.hero.z = 26;
+  const b = spawnBoss(stBoss, 'hands');
+  assert.ok(Math.hypot(b.x, b.z) <= ARENA_RADIUS - b.r, `BOSS 初始生成越界: (${b.x}, ${b.z})`);
+  stepGame(stBoss, { moveX: 1, moveZ: 1 }, 0.05);
+  for (const e of stBoss.enemies) {
+    assert.ok(Math.hypot(e.x, e.z) <= ARENA_RADIUS - 1.0, `小怪越界: (${e.x}, ${e.z})`);
   }
 });
 

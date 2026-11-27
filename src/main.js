@@ -25,12 +25,35 @@ let chosenRate = 1.0;
 let uiScreen = 'boot'; // 'boot' | 'title' | 'play'
 let state = createGameState(chosenClass, chosenRate);
 let manualPaused = false;
-let codexReturnScreen = 'title';
+
+// 统一同步音频暂停状态，确保暂停/弹窗/后台标签页时彻底静音
+function syncAudioState() {
+  if (document.hidden || uiScreen === 'boot') {
+    sfx.setPaused(true);
+    return;
+  }
+  const hasOverlay = !$('scr-bag').classList.contains('hide') ||
+    !$('scr-codex').classList.contains('hide') ||
+    !$('scr-pause').classList.contains('hide');
+  if (uiScreen === 'play') {
+    const isModal = state.mode === 'level' || state.mode === 'chest';
+    sfx.setPaused(manualPaused || hasOverlay || isModal);
+    if (state.mode === 'over') sfx.setMode('menu');
+    else if (state.mode === 'play' && !manualPaused) {
+      sfx.setMode(state.boss && !state.boss.dead ? 'boss' : 'battle');
+    }
+  } else {
+    sfx.setMode('menu');
+    sfx.setPaused(hasOverlay);
+  }
+}
+document.addEventListener('visibilitychange', syncAudioState);
 
 // 测试只读观测与调试接口
 window.__GAME_DEBUG = {
   getState: () => state,
   getScreen: () => uiScreen,
+  getBgmState: () => sfx.getState(),
   forceGainXP: (xp) => {
     import('./core/combat.js').then((m) => m.gainXP(state, xp));
   }
@@ -47,12 +70,12 @@ window.addEventListener('keydown', (e) => {
   const k = e.code;
   keys.add(k);
   if (k === 'ShiftLeft' || k === 'ShiftRight') {
-    if (uiScreen === 'play' && state.mode === 'play') {
+    if (uiScreen === 'play' && state.mode === 'play' && !manualPaused) {
       const { mx, mz } = readMoveVector();
       triggerDash(state, mx, mz);
     }
   } else if (k === 'Space') {
-    if (uiScreen === 'play' && state.mode === 'play') {
+    if (uiScreen === 'play' && state.mode === 'play' && !manualPaused) {
       e.preventDefault();
       triggerUlt(state);
     }
@@ -69,7 +92,7 @@ window.addEventListener('keyup', (e) => keys.delete(e.code));
 
 const glEl = $('gl');
 glEl.addEventListener('pointerdown', (e) => {
-  if (uiScreen !== 'play' || state.mode !== 'play') return;
+  if (uiScreen !== 'play' || state.mode !== 'play' || manualPaused) return;
   if (e.button === 2) {
     e.preventDefault();
     const { mx, mz } = readMoveVector();
@@ -129,7 +152,7 @@ function renderTitle() {
     d.style.setProperty('--pcol', w.color);
     d.dataset.hero = id;
     d.innerHTML = `<div class="pico" style="background:${w.color};color:#0a0a12">${w.short}</div>
-      <div><b>${w.className} · ${w.name}</b><s>${w.tag} · HP ${w.baseHp} · 移速 ${w.baseSpeed}</s></div>`;
+      <div><b>${w.className}</b><s>${w.name} · ${w.tag}</s></div>`;
     d.onclick = () => {
       chosenClass = id;
       state = createGameState(chosenClass, chosenRate);
@@ -138,14 +161,14 @@ function renderTitle() {
     hb.appendChild(d);
   }
   const cw = WEAPONS[chosenClass];
-  $('hero-detail').textContent = `${cw.className}（锁定主武器：${cw.name}）— ${cw.desc}`;
+  $('hero-detail').textContent = `${cw.name} · ${cw.sub}`;
 
   const rb = $('rates');
   rb.innerHTML = '';
   for (const r of DENSITY_RATES) {
     const b = document.createElement('button');
     b.className = r.v === chosenRate ? 'on' : '';
-    b.textContent = `${r.n} (${r.v}×)`;
+    b.textContent = r.n;
     b.onclick = () => { chosenRate = r.v; renderTitle(); };
     rb.appendChild(b);
   }
@@ -165,8 +188,8 @@ function syncChoiceModal() {
 
   $('lvl-title').textContent = state.mode === 'chest' ? 'TREASURE CHEST' : `LEVEL UP · LV.${state.hero.lv}`;
   $('lvl-sub').textContent = state.mode === 'chest'
-    ? '宝箱已暂停战斗并回复 20% 生命，选择 1 项高阶改造'
-    : '选择 1 项词条改造你的主武器（零废牌，全部按当前职业生效）';
+    ? '回复 20% 生命 · 选择 1 项强化'
+    : '选择 1 项强化';
 
   const box = $('cards');
   box.innerHTML = '';
@@ -175,13 +198,16 @@ function syncChoiceModal() {
     const card = document.createElement('div');
     card.className = 'card' + (opt.rarity === 'keystone' ? ' keystone' : '');
     card.dataset.cardIdx = String(idx);
+    const lvText = opt.type === 'affix'
+      ? (opt.maxStack > 1 ? `LV.${opt.curLv} → ${opt.nextLv}` : '机制解锁')
+      : '即时强化';
     card.innerHTML = `
       <div class="top-strip">
         <span class="ic" style="background:${rm.color};color:${opt.rarity === 'keystone' ? '#0a0a12' : '#fff'}">${opt.short}</span>
         <span class="rar" style="color:${opt.rarity === 'keystone' ? '#b45309' : rm.color}">${rm.label} · ${opt.tag}</span>
       </div>
       <div class="nm">${opt.name}</div>
-      <div class="lvline">${opt.type === 'affix' ? `层数 ${opt.curLv} → ${opt.nextLv} / ${opt.maxStack}` : '即时强化'}</div>
+      <div class="lvline">${lvText}</div>
       <div class="ds">${opt.desc}</div>
     `;
     card.onclick = () => {
@@ -189,12 +215,11 @@ function syncChoiceModal() {
       chooseOption(state, idx);
       renderedModalRef = null;
       syncChoiceModal();
+      syncAudioState();
     };
     box.appendChild(card);
   });
 
-  const { dps, spec } = getHeroSummary(state);
-  $('spec-preview').textContent = `当前主武器火力：单发 ${Math.round(spec.dmg)} · 每次 ${spec.totalShots} 弹道 · 冷却 ${spec.cd.toFixed(2)}s · 预估清怪 DPS ${dps}`;
   scr.classList.remove('hide');
 }
 
@@ -212,33 +237,31 @@ function syncHUD() {
   }
   $('hud').classList.remove('hide');
   const h = state.hero;
-  const { dps, spec } = getHeroSummary(state);
+  const { spec } = getHeroSummary(state);
 
   $('hptxt').textContent = `${Math.ceil(h.hp)} / ${h.maxhp}`;
   $('hpfill').style.width = `${Math.max(0, Math.min(100, (h.hp / h.maxhp) * 100))}%`;
   $('lvtxt').textContent = `LV.${h.lv}`;
-  $('hud-spec').textContent = `${WEAPONS[h.weaponId].name} · ${spec.totalShots} 弹道 · 暴击 ${Math.round(spec.critChance * 100)}% · DPS ${dps}`;
 
   $('timertxt').textContent = fmtTime(state.t);
-  $('wavetxt').textContent = `第 ${state.wave} 波 / ${state.waveTotal}`;
+  $('wavetxt').textContent = `WAVE ${state.wave}/${state.waveTotal}`;
   $('wavefill').style.width = `${Math.min(100, (state.waveT / state.waveLen) * 100)}%`;
   $('killstxt').textContent = `KILLS ${state.kills}`;
 
   const bb = $('bossbar');
   if (state.boss && !state.boss.dead) {
     bb.classList.add('on');
-    $('bossname').textContent = `${state.boss.name}${state.boss.shieldOn ? '（护盾无敌）' : ''}`;
+    $('bossname').textContent = `${state.boss.name}${state.boss.shieldOn ? '（护盾）' : ''}`;
     $('bosshp').textContent = `${Math.ceil(state.boss.hp)} / ${state.boss.maxhp}`;
     $('bossfill').style.width = `${Math.max(0, (state.boss.hp / state.boss.maxhp) * 100)}%`;
   } else {
     bb.classList.remove('on');
   }
 
-  // Dash 与觉醒大招按钮状态
   const dashBox = $('dashbox');
   if (h.dashCd <= 0) {
     dashBox.classList.add('ready');
-    $('dashtxt').textContent = 'SHIFT 就绪';
+    $('dashtxt').textContent = 'SHIFT';
   } else {
     dashBox.classList.remove('ready');
     $('dashtxt').textContent = `${h.dashCd.toFixed(1)}s`;
@@ -248,19 +271,18 @@ function syncHUD() {
   if (!spec.keystoneId) {
     ultBox.classList.add('locked');
     ultBox.classList.remove('ready');
-    $('ulttxt').textContent = `${Math.min(5, h.affixCount)}/5 词条解锁`;
+    $('ulttxt').textContent = '未解锁';
   } else if (h.ultCharge >= 1) {
     ultBox.classList.remove('locked');
     ultBox.classList.add('ready');
-    $('ulttxt').textContent = `${spec.ultName} 就绪`;
+    $('ulttxt').textContent = '空格就绪';
   } else {
     ultBox.classList.remove('locked', 'ready');
     $('ulttxt').textContent = `${Math.round(h.ultCharge * 100)}%`;
   }
 
-  // 底部 XP 条与词条快捷徽章
   $('xpfill').style.width = `${Math.min(100, (h.xp / h.xpNext) * 100)}%`;
-  $('xptxt').textContent = `等级 ${h.lv} · ${Math.floor(h.xp)} / ${h.xpNext} XP`;
+  $('xptxt').textContent = `LV.${h.lv}`;
 
   const strip = $('affix-strip');
   const keysList = Object.keys(h.affixes);
@@ -278,21 +300,19 @@ function toggleBag() {
   if (!scr.classList.contains('hide')) {
     scr.classList.add('hide');
     manualPaused = false;
-    sfx.setPaused(false);
+    syncAudioState();
     return;
   }
   manualPaused = true;
-  sfx.setPaused(true);
-  const { dps, bossDps, spec, stats } = getHeroSummary(state);
+  syncAudioState();
+  const { dps, spec, stats } = getHeroSummary(state);
   $('bag-stats').innerHTML = [
-    ['清怪预估 DPS', dps],
-    ['单体打 BOSS DPS', bossDps],
-    ['单发基础伤害', spec.dmg.toFixed(1)],
-    ['每次实发弹道', `${spec.totalShots}${spec.burstCount === 2 ? ' × 2 连发' : ''}`],
-    ['攻击冷却', `${spec.cd.toFixed(2)}s`],
-    ['暴击率 / 暴伤', `${Math.round(spec.critChance * 100)}% / ${spec.critMul.toFixed(1)}×`],
-    ['穿透 / 弹射 / 分裂', `${spec.pierce} / ${spec.ricochet} / ${spec.splitCount}`],
-    ['移动速度 / 冲刺CD', `${stats.speed.toFixed(1)} / ${stats.dashCd.toFixed(2)}s`]
+    ['主武器伤害', Math.round(spec.dmg)],
+    ['弹道数', `${spec.totalShots}${spec.burstCount === 2 ? ' ×2' : ''}`],
+    ['攻击间隔', `${spec.cd.toFixed(2)}s`],
+    ['暴击率', `${Math.round(spec.critChance * 100)}%`],
+    ['移动速度', stats.speed.toFixed(1)],
+    ['预估 DPS', dps]
   ].map(([k, v]) => `<div class="stat-cell"><s>${k}</s><b>${v}</b></div>`).join('');
 
   const list = Object.keys(state.hero.affixes);
@@ -302,7 +322,7 @@ function toggleBag() {
         const lv = state.hero.affixes[id];
         return `<div class="cx-item"><b>${d.name} (${lv}/${d.maxStack})</b>${d.desc(lv)}</div>`;
       }).join('')
-    : '<div class="cx-item"><b>暂无词条</b>击败敌人拾取经验球升级即可选择词条改造。</div>';
+    : '<div class="cx-item"><b>暂无词条</b>击败敌人拾取经验即可选择强化。</div>';
   scr.classList.remove('hide');
 }
 
@@ -313,12 +333,13 @@ function togglePause() {
   }
   if (!$('scr-codex').classList.contains('hide')) {
     $('scr-codex').classList.add('hide');
+    syncAudioState();
     return;
   }
   if (state.mode !== 'play') return;
   manualPaused = !manualPaused;
-  sfx.setPaused(manualPaused);
   $('scr-pause').classList.toggle('hide', !manualPaused);
+  syncAudioState();
 }
 
 function renderCodex(tab = 'affixes') {
@@ -326,20 +347,20 @@ function renderCodex(tab = 'affixes') {
   if (tab === 'affixes') {
     body.innerHTML = `<div class="codex-grid">${AFFIX_KEYS.map((id) => {
       const a = AFFIXES[id];
-      const wTxt = a.weapons === 'all' ? '全职业通用' : a.weapons.map((w) => WEAPONS[w].name).join('/');
+      const wTxt = a.weapons === 'all' ? '全职业' : a.weapons.map((w) => WEAPONS[w].name).join(' / ');
       return `<div class="cx-item" style="border-color:${RARITY_META[a.rarity].color}">
         <b>${a.name} · [${RARITY_META[a.rarity].label}]</b>
-        <div style="color:#64748b;margin-bottom:4px">适用：${wTxt} · 上限 ${a.maxStack}</div>
+        <div style="color:#64748b;margin-bottom:4px">适用：${wTxt}</div>
         ${a.desc(1)}
       </div>`;
     }).join('')}</div>`;
   } else if (tab === 'enemies') {
     body.innerHTML = `<div class="codex-grid">${Object.values(ENEMY_TYPES).map((e) => `
-      <div class="cx-item"><b>${e.name}</b>HP ${e.hp} · 速度 ${e.spd} · 伤害 ${e.dmg} · 经验 ${e.xp}<br>${e.role}</div>
+      <div class="cx-item"><b>${e.name}</b>${e.role}</div>
     `).join('')}</div>`;
   } else {
     body.innerHTML = `<div class="codex-grid">${Object.values(BOSS_DEFS).map((b) => `
-      <div class="cx-item"><b>${b.name}（第 ${b.wave} 波）</b>固定血量 ${b.fixedHp} · 62% 触发护盾召唤<br>${b.desc}</div>
+      <div class="cx-item"><b>${b.name} · 第 ${b.wave} 波</b>${b.desc}</div>
     `).join('')}</div>`;
   }
 }
@@ -353,18 +374,18 @@ function syncOverScreen() {
   }
   if (overRendered) return;
   overRendered = true;
-  sfx.setMode('menu');
+  syncAudioState();
   const win = state.victory;
   $('overtitle').textContent = win ? '全场清理完毕！' : '防线失守';
   const score = state.kills + state.hero.lv * 12 + (state.wave - 1) * 45 + (win ? 200 : 0);
   $('grade').textContent = win ? 'S' : (score >= 280 ? 'A' : (score >= 160 ? 'B' : 'C'));
   const w = WEAPONS[state.hero.weaponId];
   $('reslist').innerHTML = [
-    ['职业与主武器', `${w.className} · ${w.name}`],
+    ['职业与武器', `${w.className} · ${w.name}`],
     ['存活时间', fmtTime(state.t)],
-    ['抵达波次', `第 ${state.wave} 波`],
+    ['抵达波次', `WAVE ${state.wave}`],
     ['击杀总数', `${state.kills}`],
-    ['最终等级 / 词条数', `Lv.${state.hero.lv} / ${state.hero.affixCount} 项`],
+    ['最终等级', `Lv.${state.hero.lv}`],
     ['综合评分', `${score}`]
   ].map(([k, v]) => `<div class="resrow"><span>${k}</span><b>${v}</b></div>`).join('');
   $('scr-over').classList.remove('hide');
@@ -381,18 +402,19 @@ function startBattle() {
   $('scr-bag').classList.add('hide');
   $('scr-over').classList.add('hide');
   sfx.unlock();
-  sfx.setPaused(false);
   sfx.setMode('battle');
+  syncAudioState();
 }
 
 // ── UI 事件绑定 ──
 $('bootbtn').onclick = () => {
-  sfx.unlock();
-  sfx.setMode('menu');
   $('boot').classList.add('hide');
   uiScreen = 'title';
   $('scr-title').classList.remove('hide');
   renderTitle();
+  sfx.unlock();
+  sfx.setMode('menu');
+  syncAudioState();
 };
 
 $('playbtn').onclick = startBattle;
@@ -405,7 +427,7 @@ $('homebtn').onclick = () => {
   $('scr-title').classList.remove('hide');
   state = createGameState(chosenClass, chosenRate);
   renderTitle();
-  sfx.setMode('menu');
+  syncAudioState();
 };
 $('quitbtn').onclick = $('homebtn').onclick;
 $('resumebtn').onclick = togglePause;
@@ -414,18 +436,29 @@ $('bagbtn').onclick = toggleBag;
 $('bagclose').onclick = toggleBag;
 
 $('dashbox').onclick = () => {
-  if (uiScreen === 'play' && state.mode === 'play') {
+  if (uiScreen === 'play' && state.mode === 'play' && !manualPaused) {
     const { mx, mz } = readMoveVector();
     triggerDash(state, mx, mz);
   }
 };
 $('ultbox').onclick = () => {
-  if (uiScreen === 'play' && state.mode === 'play') triggerUlt(state);
+  if (uiScreen === 'play' && state.mode === 'play' && !manualPaused) triggerUlt(state);
 };
 
-$('codexbtn').onclick = () => { codexReturnScreen = 'title'; renderCodex('affixes'); $('scr-codex').classList.remove('hide'); };
-$('codexfrompause').onclick = () => { codexReturnScreen = 'pause'; renderCodex('affixes'); $('scr-codex').classList.remove('hide'); };
-$('codexclose').onclick = () => { $('scr-codex').classList.add('hide'); };
+$('codexbtn').onclick = () => {
+  renderCodex('affixes');
+  $('scr-codex').classList.remove('hide');
+  syncAudioState();
+};
+$('codexfrompause').onclick = () => {
+  renderCodex('affixes');
+  $('scr-codex').classList.remove('hide');
+  syncAudioState();
+};
+$('codexclose').onclick = () => {
+  $('scr-codex').classList.add('hide');
+  syncAudioState();
+};
 document.querySelectorAll('#scr-codex .tabs button').forEach((btn) => {
   btn.onclick = () => {
     document.querySelectorAll('#scr-codex .tabs button').forEach((x) => x.classList.remove('on'));
@@ -463,9 +496,9 @@ function frame(now) {
       aimX: mouseAimPos ? mouseAimPos.x : null,
       aimZ: mouseAimPos ? mouseAimPos.z : null
     }, dt);
-    if (state.boss && !state.boss.dead) sfx.setMode('boss');
   }
 
+  syncAudioState();
   bridge.sync(state, dt, uiScreen !== 'play', mouseAimPos);
   syncHUD();
   syncChoiceModal();

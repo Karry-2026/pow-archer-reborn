@@ -19,7 +19,16 @@ import { computeAttackSpec, computeHeroStats, estimateEffectiveDps } from './sta
 import { rollLevelChoices, rollChestChoices, applyChoice } from './cards.js';
 
 const TAU = Math.PI * 2;
-const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+export const HERO_BOUND_MARGIN = 1.65;
+export function clampToArena(x, z, margin = HERO_BOUND_MARGIN) {
+  const maxR = Math.max(1, ARENA_RADIUS - margin);
+  const d = Math.hypot(x, z);
+  if (d > maxR) {
+    const k = maxR / d;
+    return { x: x * k, z: z * k };
+  }
+  return { x, z };
+}
 const dist2 = (ax, az, bx, bz) => {
   const dx = ax - bx;
   const dz = az - bz;
@@ -179,8 +188,7 @@ export function spawnBoss(state, kindOverride = null) {
   state.eBullets.length = 0;
 
   const fa = state.hero.ang || 0;
-  const bx = clamp(state.hero.x + Math.sin(fa) * 10, -ARENA_RADIUS + 6, ARENA_RADIUS - 6);
-  const bz = clamp(state.hero.z + Math.cos(fa) * 10, -ARENA_RADIUS + 6, ARENA_RADIUS - 6);
+  const { x: bx, z: bz } = clampToArena(state.hero.x + Math.sin(fa) * 10, state.hero.z + Math.cos(fa) * 10, def.radius + 3.0);
 
   state.boss = {
     kind,
@@ -289,14 +297,16 @@ export function killEnemy(state, e, spec = state.spec) {
   if (e.boss) {
     state.boss = null;
     for (let g = 0; g < 14; g++) {
+      const gp = clampToArena(e.x + (state.rng() - 0.5) * 6, e.z + (state.rng() - 0.5) * 6, 2.0);
       state.gems.push({
-        x: e.x + (state.rng() - 0.5) * 6,
-        z: e.z + (state.rng() - 0.5) * 6,
+        x: gp.x,
+        z: gp.z,
         val: 6,
         phase: state.rng() * TAU
       });
     }
-    state.chests.push({ x: e.x, z: e.z, t: 0, opened: false });
+    const cp = clampToArena(e.x, e.z, 2.2);
+    state.chests.push({ x: cp.x, z: cp.z, t: 0, opened: false });
     if (state.wave >= state.waveTotal) {
       state.mode = 'over';
       state.victory = true;
@@ -305,9 +315,11 @@ export function killEnemy(state, e, spec = state.spec) {
     return;
   }
 
-  state.gems.push({ x: e.x, z: e.z, val: e.xp, phase: state.rng() * TAU });
+  const gp = clampToArena(e.x, e.z, 1.8);
+  state.gems.push({ x: gp.x, z: gp.z, val: e.xp, phase: state.rng() * TAU });
   if (state.rng() < (e.elite ? 1.0 : 0.055)) {
-    state.chests.push({ x: e.x, z: e.z, t: 0, opened: false });
+    const cp = clampToArena(e.x, e.z, 2.2);
+    state.chests.push({ x: cp.x, z: cp.z, t: 0, opened: false });
   }
   const idx = state.enemies.indexOf(e);
   if (idx >= 0) state.enemies.splice(idx, 1);
@@ -325,8 +337,9 @@ export function explode(state, x, z, baseDmg, radius, knock = 0, spec = state.sp
       hurtEnemy(state, e, baseDmg, { spec, allowNova: true, allowCrit: true });
       if (!e.dead && knock > 0) {
         const d = Math.hypot(dx, dz) || 1;
-        e.x = clamp(e.x + (dx / d) * knock, -ARENA_RADIUS + 1, ARENA_RADIUS - 1);
-        e.z = clamp(e.z + (dz / d) * knock, -ARENA_RADIUS + 1, ARENA_RADIUS - 1);
+        const kp = clampToArena(e.x + (dx / d) * knock, e.z + (dz / d) * knock, Math.max(1.5, e.r + 0.8));
+        e.x = kp.x;
+        e.z = kp.z;
       }
     }
   }
@@ -445,8 +458,9 @@ export function bladeHit(state, mul = 1.0) {
       hits++;
       if (!e.dead && spec.bladeKnock > 0) {
         const d = Math.hypot(dx, dz) || 1;
-        e.x = clamp(e.x + (dx / d) * spec.bladeKnock, -ARENA_RADIUS + 1, ARENA_RADIUS - 1);
-        e.z = clamp(e.z + (dz / d) * spec.bladeKnock, -ARENA_RADIUS + 1, ARENA_RADIUS - 1);
+        const bp = clampToArena(e.x + (dx / d) * spec.bladeKnock, e.z + (dz / d) * spec.bladeKnock, Math.max(1.5, e.r + 0.8));
+        e.x = bp.x;
+        e.z = bp.z;
       }
     }
   }
@@ -852,6 +866,10 @@ function stepEnemiesAndBoss(state, dt) {
       e.z += (dz / d) * moveSpd * dt;
     }
 
+    const ep = clampToArena(e.x, e.z, Math.max(1.5, e.r + 0.8));
+    e.x = ep.x;
+    e.z = ep.z;
+
     if (d < e.r + 0.62) {
       hurtHero(state, e.dmg);
     }
@@ -877,7 +895,8 @@ function stepEnemiesAndBoss(state, dt) {
       b.shieldOn = true;
       for (let k = 0; k < 5; k++) {
         const a = (k / 5) * TAU;
-        spawnEnemy(state, k % 2 === 0 ? 'blob' : 'spiker', b.x + Math.cos(a) * 4, b.z + Math.sin(a) * 4, { force: true });
+        const sp = clampToArena(b.x + Math.cos(a) * 4, b.z + Math.sin(a) * 4, 2.0);
+        spawnEnemy(state, k % 2 === 0 ? 'blob' : 'spiker', sp.x, sp.z, { force: true });
       }
     }
     if (!b.rageDone && ratio <= def.rageRatio) {
@@ -944,14 +963,16 @@ function stepEnemiesAndBoss(state, dt) {
       if (b.tpCd <= 0) {
         b.tpCd = def.tpCd;
         const ta = state.rng() * TAU;
-        b.x = clamp(h.x + Math.cos(ta) * 11, -ARENA_RADIUS + 4, ARENA_RADIUS - 4);
-        b.z = clamp(h.z + Math.sin(ta) * 11, -ARENA_RADIUS + 4, ARENA_RADIUS - 4);
+        const tpPos = clampToArena(h.x + Math.cos(ta) * 11, h.z + Math.sin(ta) * 11, b.r + 1.5);
+        b.x = tpPos.x;
+        b.z = tpPos.z;
         b.tpFlash = 0.5;
       }
     }
 
-    b.x = clamp(b.x, -ARENA_RADIUS + 2.5, ARENA_RADIUS - 2.5);
-    b.z = clamp(b.z, -ARENA_RADIUS + 2.5, ARENA_RADIUS - 2.5);
+    const bp = clampToArena(b.x, b.z, b.r + 1.2);
+    b.x = bp.x;
+    b.z = bp.z;
     if (dist2(b.x, b.z, h.x, h.z) < (b.r + 0.65) * (b.r + 0.65)) {
       hurtHero(state, b.dmg);
     }
@@ -1008,11 +1029,10 @@ function stepSpawnAndWave(state, dt) {
     if (state.enemies.length >= cap) break;
     const a = state.rng() * TAU;
     const dist = 16 + state.rng() * 8;
-    const sx = clamp(state.hero.x + Math.cos(a) * dist, -ARENA_RADIUS + 2, ARENA_RADIUS - 2);
-    const sz = clamp(state.hero.z + Math.sin(a) * dist, -ARENA_RADIUS + 2, ARENA_RADIUS - 2);
+    const sp = clampToArena(state.hero.x + Math.cos(a) * dist, state.hero.z + Math.sin(a) * dist, 2.0);
     const type = types[Math.floor(state.rng() * types.length)];
     const eliteChance = state.wave >= 3 ? Math.min(0.14, 0.035 + (state.wave - 3) * 0.018) : 0;
-    spawnEnemy(state, type, sx, sz, { elite: state.rng() < eliteChance });
+    spawnEnemy(state, type, sp.x, sp.z, { elite: state.rng() < eliteChance });
   }
 }
 
@@ -1085,8 +1105,9 @@ export function stepGame(state, input = {}, dt = 1 / 60) {
       h.vz = 0;
     }
   }
-  h.x = clamp(h.x + h.vx * dt, -ARENA_RADIUS + 1.1, ARENA_RADIUS - 1.1);
-  h.z = clamp(h.z + h.vz * dt, -ARENA_RADIUS + 1.1, ARENA_RADIUS - 1.1);
+  const hpPos = clampToArena(h.x + h.vx * dt, h.z + h.vz * dt, HERO_BOUND_MARGIN);
+  h.x = hpPos.x;
+  h.z = hpPos.z;
 
   // 朝向：按住鼠标左键走手动精确瞄准，否则自动锁定最近敌人或沿移动方向
   let aimAng = h.ang;

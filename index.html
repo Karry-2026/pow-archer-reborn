@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="app-version" content="v2.0.0">
 <link rel="icon" href="data:,">
-<title>爆裂弓箭手 v2 · POW! ARCHER Reborn</title>
+<title>爆裂弓箭手 · POW! ARCHER</title>
 <style>
   :root{
     --ink:#0a0a12; --paper:#fff6e9; --yel:#ffe600; --mag:#ff2e88; --cyn:#00e5ff;
@@ -222,9 +222,9 @@
 
 <!-- 启动加载门 -->
 <div id="boot">
-  <h1>POW! ARCHER v2</h1>
-  <p>路线 A 重构版 · 单主武器词条树 · 冲刺微操</p>
-  <button id="bootbtn" class="btn yel">点击进入战场</button>
+  <h1>POW! ARCHER</h1>
+  <p>爆裂弓箭手</p>
+  <button id="bootbtn" class="btn yel">进入游戏</button>
 </div>
 
 <!-- 音频控件 -->
@@ -232,7 +232,7 @@
   <button id="mutebtn" title="静音 M">🔊</button>
   <button id="volbtn">音量</button>
   <div id="volpanel" class="hide">
-    <div class="vrow"><span>音乐</span><input id="bgmvol" type="range" min="0" max="100" value="42"></div>
+    <div class="vrow"><span>音乐</span><input id="bgmvol" type="range" min="0" max="100" value="21"></div>
     <div class="vrow"><span>音效</span><input id="sfxvol" type="range" min="0" max="100" value="65"></div>
   </div>
 </div>
@@ -241,22 +241,21 @@
 <div id="scr-title" class="scr hide">
   <div class="tt-left">
     <div>
-      <div class="tt-kicker">POW! ARCHER REBORN · v2.0.0</div>
-      <div class="tt-title">爆裂弓箭手 v2</div>
-      <div class="tt-sub">回到《弓箭手大作战》核心快感：开局锁定一把主武器，通过 22 种弹幕与机制改造词条实现肉眼质变，用短 CD 冲刺躲避固定阶梯 BOSS 弹幕。</div>
-      <div class="sec-lbl">■ 选择锁定职业</div>
+      <div class="tt-kicker">POW! ARCHER</div>
+      <div class="tt-title">爆裂弓箭手</div>
+      <div class="sec-lbl">选择职业</div>
       <div id="heroes" class="heroes"></div>
       <div id="hero-detail" class="hero-detail"></div>
     </div>
     <div class="ctrl-tip">
-      <b>WASD</b> 移动 · <b>Shift / 右键</b> 冲刺无敌 · <b>左键按住</b> 指哪打哪（松开自动锁敌）· <b>空格</b> 觉醒大招 · <b>TAB</b> 面板
+      <b>WASD</b> 移动 · <b>Shift/右键</b> 冲刺 · <b>左键</b> 瞄准 · <b>空格</b> 觉醒
     </div>
   </div>
   <div class="tt-right">
-    <div class="sec-lbl" style="color:var(--yel);margin-bottom:4px">■ 刷怪密度</div>
+    <div class="sec-lbl" style="color:var(--yel);margin-bottom:4px">难度</div>
     <div id="rates" class="rates"></div>
     <div class="tt-actions">
-      <button id="codexbtn" class="btn alt sm">词条与图鉴</button>
+      <button id="codexbtn" class="btn alt sm">图鉴</button>
       <button id="playbtn" class="btn yel">开始对战</button>
     </div>
   </div>
@@ -273,11 +272,10 @@
         </div>
         <div class="lvbadge" id="lvtxt">LV.1</div>
       </div>
-      <div class="dps-pill" id="hud-spec">弹道 1 · DPS 36</div>
     </div>
 
     <div class="hud-mid">
-      <div class="timerbox"><b id="timertxt">0:00</b><s id="wavetxt">第 1 波 / 10</s></div>
+      <div class="timerbox"><b id="timertxt">0:00</b><s id="wavetxt">WAVE 1/10</s></div>
       <div class="wavebar"><i id="wavefill"></i></div>
       <div id="bossbar">
         <div class="brow"><span id="bossname">裂口巨兽</span><span id="bosshp">3600 / 3600</span></div>
@@ -292,29 +290,28 @@
   </div>
 
   <div id="affix-strip"></div>
-  <button id="bagbtn">属性 / 图鉴 (TAB)</button>
+  <button id="bagbtn">属性 (TAB)</button>
 
   <div class="skill-docks">
-    <div id="dashbox" class="ring-btn ready"><b>冲刺</b><s id="dashtxt">SHIFT 就绪</s></div>
-    <div id="ultbox" class="ring-btn ult locked"><b>觉醒</b><s id="ulttxt">5 词条解锁</s></div>
+    <div id="dashbox" class="ring-btn ready"><b>冲刺</b><s id="dashtxt">SHIFT</s></div>
+    <div id="ultbox" class="ring-btn ult locked"><b>觉醒</b><s id="ulttxt">未解锁</s></div>
   </div>
 
   <div class="xpwrap">
-    <div class="xpbar"><i id="xpfill"></i><span id="xptxt">等级 1 · 0 / 14 XP</span></div>
+    <div class="xpbar"><i id="xpfill"></i><span id="xptxt">LV.1</span></div>
   </div>
 </div>
 
 <!-- 升级 / 宝箱三选一 -->
 <div id="scr-level" class="scr hide">
-  <div class="lvlhead"><span id="lvl-title">LEVEL UP</span><s id="lvl-sub">选择一项词条改造你的主武器</s></div>
+  <div class="lvlhead"><span id="lvl-title">LEVEL UP</span><s id="lvl-sub">选择 1 项强化</s></div>
   <div id="cards"></div>
-  <div id="spec-preview" class="spec-bar"></div>
 </div>
 
 <!-- 实时属性面板 -->
 <div id="scr-bag" class="scr hide">
   <div class="panel">
-    <div class="phead"><h2>实时战力与词条树（AttackSpec 单源）</h2><button id="bagclose" class="btn sm quiet">继续</button></div>
+    <div class="phead"><h2>当前构筑</h2><button id="bagclose" class="btn sm quiet">继续</button></div>
     <div class="scroll">
       <div id="bag-stats" class="stat-grid"></div>
       <div id="bag-affixes" class="codex-grid"></div>
@@ -328,9 +325,9 @@
     <div class="phead">
       <h2>图鉴</h2>
       <div class="tabs">
-        <button data-tab="affixes" class="on">词条 (22)</button>
-        <button data-tab="enemies">怪物 (4)</button>
-        <button data-tab="bosses">BOSS (2)</button>
+        <button data-tab="affixes" class="on">词条</button>
+        <button data-tab="enemies">怪物</button>
+        <button data-tab="bosses">BOSS</button>
       </div>
       <button id="codexclose" class="btn sm alt">关闭</button>
     </div>
