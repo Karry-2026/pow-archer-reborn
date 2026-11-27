@@ -18,3 +18,5 @@ jobs:
         run: node tests/audit-balance.mjs
       - name: Run card pool invariant tests
         run: node tests/cards.test.mjs
+      - name: Run headless combat behavior tests
+        run: node tests/combat.test.mjs
