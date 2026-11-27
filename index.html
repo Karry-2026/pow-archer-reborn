@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="app-version" content="v2.0.0">
+<link rel="icon" href="data:,">
+<title>爆裂弓箭手 v2 · POW! ARCHER Reborn</title>
+<style>
+  :root{
+    --ink:#0a0a12; --paper:#fff6e9; --yel:#ffe600; --mag:#ff2e88; --cyn:#00e5ff;
+    --red:#ff3b30; --grn:#22c55e; --pur:#7b2ff7;
+    --disp:"Arial Black","Impact","PingFang SC","Microsoft YaHei",sans-serif;
+    --ui:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;user-select:none;-webkit-user-select:none}
+  html,body{height:100%;overflow:hidden;background:var(--ink);font-family:var(--ui);color:var(--paper)}
+  #gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+  #flash{position:fixed;inset:0;pointer-events:none;z-index:9;background:#fff;opacity:0;transition:opacity .08s}
+  #fx{position:fixed;inset:0;pointer-events:none;z-index:11;overflow:hidden}
+
+  /* 伤害飘字与美漫拟声词 */
+  .dmg{
+    position:fixed;transform:translate(-50%,-50%);font-family:var(--disp);font-weight:900;
+    text-shadow:2px 2px 0 var(--ink),-1px -1px 0 var(--ink),1px -1px 0 var(--ink),-1px 1px 0 var(--ink);
+    animation:dmgRise .65s ease-out forwards;pointer-events:none;white-space:nowrap;
+  }
+  .dmg.crit{font-size:24px;color:var(--yel);text-shadow:3px 3px 0 var(--ink),-2px -2px 0 var(--ink)}
+  .word{
+    position:fixed;transform:translate(-50%,-50%);font-family:var(--disp);font-weight:900;
+    letter-spacing:.08em;text-shadow:4px 4px 0 var(--ink),-2px -2px 0 var(--ink);
+    animation:wordPop .75s ease-out forwards;pointer-events:none;white-space:nowrap;
+  }
+  @keyframes dmgRise{0%{opacity:1;transform:translate(-50%,-50%) scale(1.15)}100%{opacity:0;transform:translate(-50%,-150%) scale(.9)}}
+  @keyframes wordPop{0%{opacity:0;transform:translate(-50%,-40%) scale(.5)}22%{opacity:1;transform:translate(-50%,-55%) scale(1.15)}100%{opacity:0;transform:translate(-50%,-85%) scale(1)}}
+
+  .scr{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:18px;z-index:25}
+  .scr.hide{display:none!important}
+  .btn{
+    font-family:var(--disp);font-weight:900;font-size:18px;letter-spacing:.12em;
+    padding:11px 28px;background:var(--mag);color:var(--paper);border:5px solid var(--ink);border-radius:6px;
+    cursor:pointer;box-shadow:6px 6px 0 var(--ink);transition:transform .08s,box-shadow .08s,background .12s;
+  }
+  .btn:hover{background:#ff4d9c;transform:translate(-1px,-1px)}
+  .btn:active{transform:translate(3px,3px);box-shadow:3px 3px 0 var(--ink)}
+  .btn.yel{background:var(--yel);color:var(--ink)}
+  .btn.alt{background:var(--cyn);color:var(--ink)}
+  .btn.quiet{background:#fff;color:var(--ink)}
+  .btn.sm{font-size:14px;padding:8px 18px;border-width:4px;box-shadow:4px 4px 0 var(--ink)}
+
+  /* ── 启动进入遮罩 ── */
+  #boot{position:fixed;inset:0;z-index:99;background:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
+  #boot.hide{display:none!important}
+  #boot h1{font-family:var(--disp);font-size:clamp(34px,6vw,58px);color:var(--yel);letter-spacing:.1em;text-shadow:5px 5px 0 var(--mag)}
+  #boot p{font-size:13px;color:#b8c2d8;letter-spacing:.14em}
+
+  /* ── 标题主选单（左白右黑美漫分屏）── */
+  #scr-title{
+    background:linear-gradient(102deg,rgba(255,246,233,.94) 0 49%,rgba(10,10,18,.86) 49.4% 100%);
+    flex-direction:row;justify-content:space-between;align-items:stretch;padding:clamp(18px,3.2vw,42px);gap:24px;
+  }
+  .tt-left{flex:1 1 48%;display:flex;flex-direction:column;justify-content:space-between;color:var(--ink);max-width:560px}
+  .tt-right{flex:1 1 44%;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-end;max-width:480px;gap:18px}
+  .tt-kicker{font-family:var(--disp);font-size:12px;letter-spacing:.25em;color:var(--mag);font-weight:900}
+  .tt-title{font-family:var(--disp);font-size:clamp(34px,4.5vw,56px);line-height:1;letter-spacing:.04em;color:var(--ink);text-shadow:4px 4px 0 var(--yel);margin-top:4px}
+  .tt-sub{margin-top:8px;font-size:13px;color:#47506b;line-height:1.55;max-width:480px}
+  .sec-lbl{font-family:var(--disp);font-size:12px;letter-spacing:.18em;color:var(--mag);margin:14px 0 8px}
+  .heroes{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+  .pick{
+    background:#fff;color:var(--ink);border:4px solid var(--ink);padding:10px 12px;cursor:pointer;
+    display:flex;align-items:center;gap:10px;position:relative;box-shadow:4px 4px 0 rgba(10,10,18,.22);
+    transition:transform .1s,box-shadow .1s,background .1s;
+  }
+  .pick::before{content:"";position:absolute;left:0;top:0;bottom:0;width:6px;background:var(--pcol,#00e5ff)}
+  .pick.on{background:var(--yel);box-shadow:5px 5px 0 var(--mag)}
+  .pico{width:34px;height:34px;border:3px solid var(--ink);display:flex;align-items:center;justify-content:center;font-family:var(--disp);font-weight:900;flex:0 0 34px}
+  .pick b{display:block;font-size:15px}
+  .pick s{display:block;text-decoration:none;font-size:11px;color:#52525b}
+  .hero-detail{margin-top:10px;padding:8px 12px;background:rgba(10,10,18,.07);border-left:4px solid var(--ink);font-size:12px;color:#27272a;line-height:1.5}
+  .ctrl-tip{font-size:11px;color:#52525b;letter-spacing:.08em}
+  .ctrl-tip b{background:var(--ink);color:var(--yel);padding:1px 6px;margin:0 2px}
+
+  .rates{display:grid;grid-template-columns:repeat(2,minmax(120px,1fr));gap:10px;width:100%;max-width:340px}
+  .rates button{
+    padding:12px;background:transparent;color:var(--paper);border:3px solid rgba(255,246,233,.32);
+    font-family:var(--disp);font-size:15px;cursor:pointer;transition:all .1s;
+  }
+  .rates button.on{background:var(--yel);color:var(--ink);border-color:var(--ink);box-shadow:4px 4px 0 var(--mag)}
+  .tt-actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+
+  /* ── 音频控件 ── */
+  #audiobox{position:fixed;right:14px;top:14px;z-index:40;display:flex;flex-direction:column;align-items:flex-end;gap:5px}
+  #mutebtn{width:44px;height:44px;border-radius:9px;border:3px solid var(--ink);background:var(--yel);color:var(--ink);font-weight:900;cursor:pointer;box-shadow:4px 4px 0 rgba(10,10,18,.6)}
+  #mutebtn.muted{background:#2b2740;color:#9ca3af;border-color:#9ca3af}
+  #volbtn{font-size:10px;font-weight:800;padding:3px 9px;background:var(--ink);color:var(--paper);border:2px solid var(--paper);border-radius:4px;cursor:pointer}
+  #volpanel{position:absolute;right:54px;top:0;width:196px;background:rgba(10,10,18,.96);border:3px solid var(--paper);border-radius:6px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;font-size:11px}
+  #volpanel.hide{display:none!important}
+  .vrow{display:flex;align-items:center;gap:8px}
+  .vrow span{width:28px}
+  .vrow input{flex:1}
+
+  /* ── 战斗 HUD ── */
+  #hud{position:fixed;inset:0;z-index:14;pointer-events:none}
+  #hud.hide{display:none!important}
+  .hud-top{position:absolute;top:0;left:0;right:0;display:grid;grid-template-columns:1fr auto 1fr;align-items:start;padding:12px 14px;gap:10px}
+  .hud-left{width:min(310px,42vw);display:flex;flex-direction:column;gap:6px}
+  .hp-row{display:flex;align-items:center;gap:8px}
+  .hpwrap{flex:1;background:rgba(10,10,18,.8);border:4px solid var(--ink);padding:5px 7px;box-shadow:4px 4px 0 rgba(10,10,18,.45)}
+  .hpwrap .row{display:flex;justify-content:space-between;font-size:12px;font-family:var(--disp);margin-bottom:3px}
+  .hpwrap .row span{color:var(--yel)}
+  .hpbar{height:12px;background:#2a2536;border:2px solid var(--ink);overflow:hidden}
+  .hpbar i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#ff3b30,#ff2e88);transition:width .12s}
+  .lvbadge{background:var(--yel);color:var(--ink);border:4px solid var(--ink);padding:4px 11px;transform:skewX(-8deg);font-family:var(--disp);font-size:16px;box-shadow:4px 4px 0 rgba(10,10,18,.5)}
+  .dps-pill{display:inline-flex;gap:8px;align-self:flex-start;background:rgba(10,10,18,.78);border:2px solid rgba(255,246,233,.4);padding:2px 9px;font-size:11px;border-radius:4px;color:var(--cyn);font-weight:700}
+
+  .hud-mid{display:flex;flex-direction:column;align-items:center;gap:6px}
+  .timerbox{background:var(--ink);color:var(--paper);border:4px solid var(--paper);padding:5px 16px;transform:skewX(-8deg);box-shadow:5px 5px 0 rgba(10,10,18,.55);text-align:center}
+  .timerbox b{font-family:var(--disp);font-size:24px;display:block;line-height:1}
+  .timerbox s{text-decoration:none;font-size:10px;letter-spacing:.14em;color:var(--cyn)}
+  .wavebar{width:min(280px,32vw);height:9px;background:rgba(10,10,18,.6);border:2px solid var(--ink);overflow:hidden}
+  .wavebar i{display:block;height:100%;width:0%;background:repeating-linear-gradient(45deg,var(--yel) 0 6px,var(--mag) 6px 12px);transition:width .2s}
+  #bossbar{display:none;width:min(380px,52vw);background:rgba(10,10,18,.88);border:3px solid var(--yel);padding:4px 8px;border-radius:4px}
+  #bossbar.on{display:block}
+  #bossbar .brow{display:flex;justify-content:space-between;font-size:11px;font-family:var(--disp);color:var(--yel);margin-bottom:3px}
+  #bossbar .btrack{height:10px;background:#261a32;border:2px solid var(--ink)}
+  #bossbar .bfill{height:100%;width:100%;background:linear-gradient(90deg,var(--mag),var(--yel));transition:width .1s}
+
+  /* 桌面端让开右上角音频控件 82px，确保 KILLS 零遮挡 */
+  .hud-right{text-align:right;justify-self:end;display:flex;flex-direction:column;align-items:flex-end;gap:6px;padding-top:82px}
+  .kills{font-family:var(--disp);font-size:12px;letter-spacing:.12em;background:rgba(10,10,18,.78);padding:3px 9px;border-radius:4px;border:2px solid rgba(255,246,233,.35)}
+
+  /* 底部：词条条、居中面板按钮、右下双技能环、全宽 XP 条 */
+  #affix-strip{position:absolute;left:12px;bottom:24px;display:flex;flex-wrap:wrap;gap:5px;max-width:42vw}
+  .abadge{background:rgba(10,10,18,.85);border:2px solid var(--paper);border-radius:4px;padding:3px 7px;font-size:11px;font-weight:800;display:flex;align-items:center;gap:4px}
+  .abadge i{font-style:normal;color:var(--yel);font-family:var(--disp)}
+
+  #bagbtn{
+    position:absolute;left:50%;bottom:24px;transform:translateX(-50%);pointer-events:auto;cursor:pointer;
+    background:var(--ink);color:var(--paper);border:3px solid var(--paper);border-radius:5px;padding:6px 16px;
+    font-family:var(--disp);font-size:12px;letter-spacing:.1em;box-shadow:4px 4px 0 rgba(10,10,18,.6);
+  }
+  #bagbtn:hover{border-color:var(--yel);color:var(--yel)}
+
+  .skill-docks{position:absolute;right:14px;bottom:24px;display:flex;gap:12px;align-items:flex-end;pointer-events:auto}
+  .ring-btn{
+    width:78px;height:78px;border-radius:50%;background:rgba(10,10,18,.86);border:4px solid var(--paper);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;
+    box-shadow:4px 4px 0 rgba(10,10,18,.6);transition:transform .1s,border-color .15s;text-align:center;
+  }
+  .ring-btn.ready{border-color:var(--cyn);box-shadow:0 0 14px rgba(0,229,255,.55)}
+  .ring-btn.ult.ready{border-color:var(--yel);box-shadow:0 0 16px rgba(255,230,0,.65)}
+  .ring-btn.locked{opacity:.42;cursor:default}
+  .ring-btn b{font-family:var(--disp);font-size:12px;color:var(--paper)}
+  .ring-btn.ready b{color:var(--yel)}
+  .ring-btn s{text-decoration:none;font-size:10px;color:#cbd5e1;margin-top:2px}
+
+  .xpwrap{position:absolute;left:0;right:0;bottom:0}
+  .xpbar{height:16px;background:rgba(10,10,18,.88);border-top:3px solid var(--ink);position:relative}
+  .xpbar i{display:block;height:100%;width:0%;background:linear-gradient(90deg,var(--cyn),var(--yel));transition:width .16s}
+  .xpbar span{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-family:var(--disp);font-size:10px;letter-spacing:.2em;text-shadow:2px 2px 0 var(--ink)}
+
+  /* ── 升级 / 宝箱三选一 ── */
+  #scr-level{background:rgba(10,10,18,.70);backdrop-filter:blur(3px);gap:14px}
+  .lvlhead{font-family:var(--disp);font-size:clamp(24px,4vw,38px);color:var(--yel);text-shadow:4px 4px 0 var(--ink);text-align:center}
+  .lvlhead s{display:block;text-decoration:none;font-family:var(--ui);font-size:13px;color:var(--paper);margin-top:4px;font-weight:700;text-shadow:1.5px 1.5px 0 var(--ink)}
+  #cards{display:flex;gap:14px;width:min(860px,96vw);justify-content:center;flex-wrap:wrap}
+  .card{
+    flex:1 1 220px;max-width:265px;background:var(--paper);color:var(--ink);border:5px solid var(--ink);
+    border-radius:10px;padding:13px 14px;cursor:pointer;box-shadow:8px 8px 0 var(--ink);
+    display:flex;flex-direction:column;gap:6px;transition:transform .1s,box-shadow .1s;position:relative;
+  }
+  .card:hover{transform:translateY(-4px);box-shadow:10px 12px 0 var(--mag)}
+  .card .top-strip{display:flex;justify-content:space-between;align-items:center}
+  .card .ic{padding:3px 9px;border:2px solid var(--ink);font-family:var(--disp);font-size:12px;font-weight:900;border-radius:4px}
+  .card .rar{font-size:11px;font-weight:900;letter-spacing:.08em}
+  .card .nm{font-family:var(--disp);font-size:19px;margin-top:2px}
+  .card .lvline{font-size:12px;font-weight:800;color:#47506b;border-top:2px dashed #cbd5e1;padding-top:5px}
+  .card .ds{font-size:12px;line-height:1.5;color:#1e293b;min-height:38px}
+  .card.keystone{background:#fffbe0;box-shadow:8px 8px 0 var(--mag)}
+  .spec-bar{font-size:12px;color:#e2e8f0;background:rgba(10,10,18,.82);padding:6px 14px;border:2px solid rgba(255,246,233,.35);border-radius:5px}
+
+  /* ── 面板（构筑属性 / 图鉴 / 暂停 / 结算）── */
+  #scr-bag,#scr-pause,#scr-codex,#scr-over{background:rgba(10,10,18,.78);backdrop-filter:blur(4px)}
+  .panel{background:var(--paper);color:var(--ink);border:5px solid var(--ink);border-radius:12px;padding:18px 20px;box-shadow:10px 10px 0 var(--ink);width:min(860px,95vw);max-height:90vh;display:flex;flex-direction:column;gap:12px;overflow:hidden}
+  .phead{display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid var(--ink);padding-bottom:8px}
+  .phead h2{font-family:var(--disp);font-size:22px}
+  .scroll{overflow-y:auto;display:flex;flex-direction:column;gap:12px;padding-right:4px}
+  .stat-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:8px}
+  .stat-cell{background:#fff;border:3px solid var(--ink);padding:8px 10px;border-radius:6px}
+  .stat-cell s{display:block;text-decoration:none;font-size:11px;color:#64748b;font-weight:700}
+  .stat-cell b{font-family:var(--disp);font-size:17px;color:var(--ink)}
+  .tabs{display:flex;gap:6px}
+  .tabs button{padding:6px 14px;border:3px solid var(--ink);background:#e2e8f0;font-weight:800;cursor:pointer;border-radius:5px}
+  .tabs button.on{background:var(--ink);color:var(--yel)}
+  .codex-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+  .cx-item{background:#fff;border:3px solid var(--ink);padding:10px 12px;border-radius:7px;font-size:12px;line-height:1.5}
+  .cx-item b{font-size:14px;display:block;margin-bottom:3px}
+  .resrow{display:flex;justify-content:space-between;border-bottom:2px dotted #cbd5e1;padding:6px 0;font-size:14px}
+
+  @media (max-height: 520px){
+    #audiobox{top:8px;right:10px}
+    #mutebtn{width:34px;height:34px;font-size:12px}
+    #volbtn{display:none}
+    .hud-top{padding:6px 10px}
+    .hud-right{padding-top:40px}
+    .timerbox b{font-size:18px}
+    .ring-btn{width:62px;height:62px}
+    .card{padding:8px 10px;flex:1 1 170px}
+    .card .nm{font-size:15px}
+    .card .ds{font-size:10px;min-height:0}
+  }
+  @media (max-width: 720px){
+    #scr-title{flex-direction:column;background:var(--paper);overflow-y:auto}
+    .tt-right{align-items:flex-start;background:var(--ink);padding:14px;border-radius:8px;max-width:100%}
+  }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="flash"></div>
+<div id="fx"></div>
+
+<!-- 启动加载门 -->
+<div id="boot">
+  <h1>POW! ARCHER v2</h1>
+  <p>路线 A 重构版 · 单主武器词条树 · 冲刺微操</p>
+  <button id="bootbtn" class="btn yel">点击进入战场</button>
+</div>
+
+<!-- 音频控件 -->
+<div id="audiobox">
+  <button id="mutebtn" title="静音 M">🔊</button>
+  <button id="volbtn">音量</button>
+  <div id="volpanel" class="hide">
+    <div class="vrow"><span>音乐</span><input id="bgmvol" type="range" min="0" max="100" value="42"></div>
+    <div class="vrow"><span>音效</span><input id="sfxvol" type="range" min="0" max="100" value="65"></div>
+  </div>
+</div>
+
+<!-- 标题选职业界面 -->
+<div id="scr-title" class="scr hide">
+  <div class="tt-left">
+    <div>
+      <div class="tt-kicker">POW! ARCHER REBORN · v2.0.0</div>
+      <div class="tt-title">爆裂弓箭手 v2</div>
+      <div class="tt-sub">回到《弓箭手大作战》核心快感：开局锁定一把主武器，通过 22 种弹幕与机制改造词条实现肉眼质变，用短 CD 冲刺躲避固定阶梯 BOSS 弹幕。</div>
+      <div class="sec-lbl">■ 选择锁定职业</div>
+      <div id="heroes" class="heroes"></div>
+      <div id="hero-detail" class="hero-detail"></div>
+    </div>
+    <div class="ctrl-tip">
+      <b>WASD</b> 移动 · <b>Shift / 右键</b> 冲刺无敌 · <b>左键按住</b> 指哪打哪（松开自动锁敌）· <b>空格</b> 觉醒大招 · <b>TAB</b> 面板
+    </div>
+  </div>
+  <div class="tt-right">
+    <div class="sec-lbl" style="color:var(--yel);margin-bottom:4px">■ 刷怪密度</div>
+    <div id="rates" class="rates"></div>
+    <div class="tt-actions">
+      <button id="codexbtn" class="btn alt sm">词条与图鉴</button>
+      <button id="playbtn" class="btn yel">开始对战</button>
+    </div>
+  </div>
+</div>
+
+<!-- 战斗 HUD -->
+<div id="hud" class="hide">
+  <div class="hud-top">
+    <div class="hud-left">
+      <div class="hp-row">
+        <div class="hpwrap">
+          <div class="row"><b>HP</b><span id="hptxt">100 / 100</span></div>
+          <div class="hpbar"><i id="hpfill"></i></div>
+        </div>
+        <div class="lvbadge" id="lvtxt">LV.1</div>
+      </div>
+      <div class="dps-pill" id="hud-spec">弹道 1 · DPS 36</div>
+    </div>
+
+    <div class="hud-mid">
+      <div class="timerbox"><b id="timertxt">0:00</b><s id="wavetxt">第 1 波 / 10</s></div>
+      <div class="wavebar"><i id="wavefill"></i></div>
+      <div id="bossbar">
+        <div class="brow"><span id="bossname">裂口巨兽</span><span id="bosshp">3600 / 3600</span></div>
+        <div class="btrack"><i id="bossfill" class="bfill"></i></div>
+      </div>
+    </div>
+
+    <div class="hud-right">
+      <div class="kills" id="killstxt">KILLS 0</div>
+      <div class="kills" id="pausehint" style="pointer-events:auto;cursor:pointer">暂停 ESC</div>
+    </div>
+  </div>
+
+  <div id="affix-strip"></div>
+  <button id="bagbtn">属性 / 图鉴 (TAB)</button>
+
+  <div class="skill-docks">
+    <div id="dashbox" class="ring-btn ready"><b>冲刺</b><s id="dashtxt">SHIFT 就绪</s></div>
+    <div id="ultbox" class="ring-btn ult locked"><b>觉醒</b><s id="ulttxt">5 词条解锁</s></div>
+  </div>
+
+  <div class="xpwrap">
+    <div class="xpbar"><i id="xpfill"></i><span id="xptxt">等级 1 · 0 / 14 XP</span></div>
+  </div>
+</div>
+
+<!-- 升级 / 宝箱三选一 -->
+<div id="scr-level" class="scr hide">
+  <div class="lvlhead"><span id="lvl-title">LEVEL UP</span><s id="lvl-sub">选择一项词条改造你的主武器</s></div>
+  <div id="cards"></div>
+  <div id="spec-preview" class="spec-bar"></div>
+</div>
+
+<!-- 实时属性面板 -->
+<div id="scr-bag" class="scr hide">
+  <div class="panel">
+    <div class="phead"><h2>实时战力与词条树（AttackSpec 单源）</h2><button id="bagclose" class="btn sm quiet">继续</button></div>
+    <div class="scroll">
+      <div id="bag-stats" class="stat-grid"></div>
+      <div id="bag-affixes" class="codex-grid"></div>
+    </div>
+  </div>
+</div>
+
+<!-- 图鉴弹窗 -->
+<div id="scr-codex" class="scr hide">
+  <div class="panel">
+    <div class="phead">
+      <h2>图鉴</h2>
+      <div class="tabs">
+        <button data-tab="affixes" class="on">词条 (22)</button>
+        <button data-tab="enemies">怪物 (4)</button>
+        <button data-tab="bosses">BOSS (2)</button>
+      </div>
+      <button id="codexclose" class="btn sm alt">关闭</button>
+    </div>
+    <div id="codex-body" class="scroll"></div>
+  </div>
+</div>
+
+<!-- 暂停菜单 -->
+<div id="scr-pause" class="scr hide">
+  <div class="panel" style="max-width:420px;text-align:center">
+    <div class="phead"><h2>暂停</h2></div>
+    <p style="font-size:13px;color:#47506b">WASD 移动 · Shift/右键 冲刺 · 按住左键手动瞄准 · 空格 觉醒</p>
+    <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
+      <button id="resumebtn" class="btn yel sm">继续战斗</button>
+      <button id="codexfrompause" class="btn alt sm">看图鉴</button>
+      <button id="quitbtn" class="btn quiet sm">回主界面</button>
+    </div>
+  </div>
+</div>
+
+<!-- 结算页 -->
+<div id="scr-over" class="scr hide">
+  <div class="panel" style="max-width:480px">
+    <div class="phead"><h2 id="overtitle">战斗结束</h2><span id="grade" style="font-family:var(--disp);font-size:28px;color:var(--mag)">A</span></div>
+    <div id="reslist" class="scroll"></div>
+    <div style="display:flex;gap:10px;justify-content:flex-end">
+      <button id="homebtn" class="btn quiet sm">换职业</button>
+      <button id="retrybtn" class="btn yel sm">再来一局</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/three@0.150.1/build/three.min.js"
+  onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/three@0.150.1/build/three.min.js'"></script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
